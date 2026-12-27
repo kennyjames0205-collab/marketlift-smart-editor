@@ -11,6 +11,7 @@
   const allowed = new Set(['pdf', 'png', 'jpg', 'jpeg', 'txt', 'docx']);
   let activeUrl = null;
   let originalText = '';
+  let ocrWorkerPromise = null;
 
   function setStatus(message, error = false) {
     status.textContent = message;
@@ -59,7 +60,7 @@
     count.className = 'text-count';
     function updateCount() {
       const words = editor.value.trim() ? editor.value.trim().split(/\s+/).length : 0;
-      count.textContent = words + ' words ÃÂÃÂ· ' + editor.value.length + ' characters';
+      count.textContent = words + ' words · ' + editor.value.length + ' characters';
     }
     editor.addEventListener('input', updateCount);
     updateCount();
@@ -168,7 +169,7 @@
   }
 
   async function loadOcrEngine() {
-    if (window.Tesseract && typeof window.Tesseract.recognize === 'function') return window.Tesseract;
+    if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') return window.Tesseract;
     const sources = [
       'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
       'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'
@@ -183,7 +184,7 @@
           script.onerror = () => reject(new Error('Could not load OCR library from ' + url));
           document.head.appendChild(script);
         });
-        if (window.Tesseract && typeof window.Tesseract.recognize === 'function') return window.Tesseract;
+        if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') return window.Tesseract;
       } catch (error) {
         // Try the next trusted CDN.
       }
@@ -193,18 +194,49 @@
 
   async function recognizeImage(source, progressLabel, returnLayout = false) {
     const ocr = await loadOcrEngine();
-    setStatus(progressLabel + ' ÃÂ¢ÃÂÃÂ reading text from image. This can take a little timeÃÂ¢ÃÂÃÂ¦');
-    const result = await ocr.recognize(source, 'eng', {
-      logger: message => {
-        if (message.status === 'recognizing text' && typeof message.progress === 'number') {
-          setStatus(progressLabel + ' ÃÂ¢ÃÂÃÂ OCR ' + Math.round(message.progress * 100) + '%');
+    if (!ocrWorkerPromise) {
+      ocrWorkerPromise = (async () => {
+        const configs = [
+          {
+            workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0',
+            langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+          },
+          {
+            workerPath: 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js',
+            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0',
+            langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+          }
+        ];
+        let lastError;
+        for (const config of configs) {
+          try {
+            return await ocr.createWorker('eng', 1, {
+              ...config,
+              logger: message => {
+                if (message.status === 'recognizing text' && typeof message.progress === 'number') {
+                  setStatus(progressLabel + ' — OCR ' + Math.round(message.progress * 100) + '%');
+                } else if (message.status === 'loading language' || message.status === 'initializing tesseract') {
+                  setStatus(progressLabel + ' — preparing text reader');
+                }
+              }
+            });
+          } catch (error) {
+            lastError = error;
+          }
         }
-      }
-    });
+        throw lastError || new Error('The OCR worker could not start.');
+      })().catch(error => {
+        ocrWorkerPromise = null;
+        throw error;
+      });
+    }
+    setStatus(progressLabel + ' — reading text from image. This can take a little time…');
+    const worker = await ocrWorkerPromise;
+    const result = await worker.recognize(source);
     return returnLayout ? result : (result.data && result.data.text || '').trim();
   }
 
-  
   function showDirectImageEditor(file, ocrResult) {
     const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
     if (!words.length || !activeUrl) {
@@ -621,7 +653,7 @@
       } catch (error) {
         console.error('MarketLift image OCR failed:', error);
         showManualImageEditor(file, 'Automatic reading did not work. Type or paste the receipt text into the editable box below. The original picture is still shown for reference.');
-        setStatus('Your picture is uploaded, but automatic reading failed. You can still enter the text manually below.', true);
+        setStatus('Automatic reading failed: ' + (error && error.message ? error.message.slice(0, 180) : 'OCR could not start') + '. The image is still available.', true);
       }
       return;
     }
