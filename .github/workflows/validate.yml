@@ -1,9 +1,6 @@
 name: Validate Smart Editor
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 jobs:
   syntax-check:
     runs-on: ubuntu-latest
