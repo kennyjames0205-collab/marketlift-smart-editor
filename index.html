@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eef5fb">
+  <meta name="description" content="MarketLift Smart Editor — a mobile-first document workspace prototype.">
+  <title>MarketLift Smart Editor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="MarketLift Smart Editor home">
+      <span class="brand-mark">M</span>
+      <span><strong>MarketLift</strong><small>SMART EDITOR</small></span>
+    </a>
+    <span class="stage-label">EARLY PREVIEW</span>
+  </header>
+
+  <main id="top" class="page-shell">
+    <section class="intro">
+      <p class="eyebrow">DOCUMENT WORKSPACE</p>
+      <h1>Make your documents<br><span>work better.</span></h1>
+      <p class="intro-copy">Upload a document or image to begin. This first prototype checks your file and displays a local preview on your device.</p>
+    </section>
+
+    <section class="workspace" aria-labelledby="upload-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">STEP 01</p>
+          <h2 id="upload-title">Choose a file</h2>
+        </div>
+        <span class="step-count">01 / 04</span>
+      </div>
+
+      <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
+        <span class="upload-icon" aria-hidden="true">↑</span>
+        <strong>Tap to upload a document</strong>
+        <span>or drag and drop a file here</span>
+        <small>PDF, PNG, JPG, JPEG, DOCX or TXT · up to 15 MB</small>
+        <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt,application/pdf,image/png,image/jpeg,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      </label>
+
+      <p id="status" class="status" role="status" aria-live="polite">Your file stays in this browser preview; it is not uploaded to a server.</p>
+
+      <section id="file-panel" class="file-panel" hidden aria-labelledby="file-title">
+        <div class="file-heading">
+          <div class="file-symbol" aria-hidden="true">▤</div>
+          <div class="file-meta">
+            <strong id="file-title">Selected file</strong>
+            <span id="file-details"></span>
+          </div>
+          <button id="remove-file" class="text-button" type="button">Remove</button>
+        </div>
+        <div id="preview" class="preview" aria-label="Document preview">
+          <p class="preview-placeholder">Your preview will appear here.</p>
+        </div>
+      </section>
+    </section>
+
+    <section class="next-card">
+      <div class="next-icon" aria-hidden="true">✦</div>
+      <div>
+        <p class="eyebrow">COMING NEXT</p>
+        <h2>Text recognition and editing</h2>
+        <p>OCR, manual text selection, assisted editing, comparison and export will be added in later development stages.</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>MarketLift Studio</span>
+      <span>Project Three · Prototype 0.1</span>
+    </footer>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>
