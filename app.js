@@ -199,12 +199,12 @@
         const configs = [
           {
             workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0/tesseract-core.wasm.js',
+            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0'
           },
           {
             workerPath: 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js',
-            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0/tesseract-core.wasm.js',
+            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0'
           }
         ];
@@ -633,7 +633,7 @@
 
     clearPreview();
     title.textContent = file.name;
-    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB ÃÂÃÂ· ' + extension.toUpperCase();
+    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB · ' + extension.toUpperCase();
     panel.hidden = false;
 
     if (extension === 'png' || extension === 'jpg' || extension === 'jpeg') {
