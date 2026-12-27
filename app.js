@@ -10,7 +10,6 @@
   const maxBytes = 15 * 1024 * 1024;
   const allowed = new Set(['pdf', 'png', 'jpg', 'jpeg', 'txt', 'docx']);
   let activeUrl = null;
-  let fileName = '';
   let originalText = '';
 
   function setStatus(message, error = false) {
@@ -24,7 +23,6 @@
     preview.replaceChildren();
     panel.hidden = true;
     input.value = '';
-    fileName = '';
     originalText = '';
   }
 
@@ -37,7 +35,7 @@
     return button;
   }
 
-  function showTextEditor(text, sourceName) {
+  function showTextEditor(text, sourceName, note) {
     originalText = text;
     const wrap = document.createElement('div');
     wrap.className = 'text-editor';
@@ -47,7 +45,7 @@
     const strong = document.createElement('strong');
     strong.textContent = 'Edit extracted text';
     const hint = document.createElement('small');
-    hint.textContent = 'This is an editable text copy. The source file is not changed.';
+    hint.textContent = note || 'This is an editable text copy. The source file is not changed.';
     headingText.append(strong, hint);
     heading.append(headingText);
 
@@ -56,6 +54,15 @@
     editor.setAttribute('aria-label', 'Editable document text');
     editor.spellcheck = true;
     editor.value = text;
+
+    const count = document.createElement('small');
+    count.className = 'text-count';
+    function updateCount() {
+      const words = editor.value.trim() ? editor.value.trim().split(/\s+/).length : 0;
+      count.textContent = words + ' words · ' + editor.value.length + ' characters';
+    }
+    editor.addEventListener('input', updateCount);
+    updateCount();
 
     const tools = document.createElement('div');
     tools.className = 'editor-tools';
@@ -70,10 +77,11 @@
     const replaceButton = makeButton('Replace all', 'secondary-button', () => {
       if (!find.value) return setStatus('Enter the text you want to find first.', true);
       const before = editor.value;
-      const count = before.split(find.value).length - 1;
-      if (!count) return setStatus('No matching text was found.');
+      const countFound = before.split(find.value).length - 1;
+      if (!countFound) return setStatus('No matching text was found.');
       editor.value = before.split(find.value).join(replace.value);
-      setStatus('Replaced ' + count + ' matching occurrence(s).');
+      updateCount();
+      setStatus('Replaced ' + countFound + ' matching occurrence(s).');
     });
     tools.append(find, replace, replaceButton);
 
@@ -81,6 +89,7 @@
     actions.className = 'editor-actions';
     const reset = makeButton('Restore extracted text', 'secondary-button', () => {
       editor.value = originalText;
+      updateCount();
       setStatus('Original extracted text restored.');
     });
     const download = makeButton('Download revised text', 'primary-button', () => {
@@ -97,9 +106,24 @@
       setStatus('Your revised text copy is ready. The original file remains unchanged.');
     });
     actions.append(reset, download);
-    wrap.append(heading, editor, tools, actions);
+    wrap.append(heading, count, editor, tools, actions);
     preview.replaceChildren(wrap);
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
+  }
+
+  async function extractPdfText(file) {
+    if (!window.pdfjsLib) throw new Error('PDF reader did not load.');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pages = [];
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const line = content.items.map(item => item.str).join(' ');
+      pages.push('--- Page ' + pageNumber + ' ---\n' + line);
+    }
+    return pages.join('\n\n');
   }
 
   async function showFile(file) {
@@ -110,7 +134,6 @@
     if (!file.size) return setStatus('This file appears to be empty. Choose another file.', true);
 
     clearPreview();
-    fileName = file.name;
     title.textContent = file.name;
     details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB · ' + extension.toUpperCase();
     panel.hidden = false;
@@ -126,12 +149,18 @@
     }
 
     if (extension === 'pdf') {
-      activeUrl = URL.createObjectURL(file);
-      const frame = document.createElement('iframe');
-      frame.src = activeUrl;
-      frame.title = 'PDF preview of ' + file.name;
-      preview.replaceChildren(frame);
-      setStatus('PDF preview opened. Editing PDF text is not available in this version.');
+      setStatus('Reading PDF text…');
+      try {
+        const text = await extractPdfText(file);
+        if (!text.replace(/--- Page \d+ ---/g, '').trim()) {
+          setStatus('No selectable text found. This may be a scanned PDF; OCR is not available yet.', true);
+          return;
+        }
+        showTextEditor(text, file.name, 'Extracted text only. PDF layout and the original PDF are not changed.');
+        setStatus('PDF text extracted. Edit the text below and download a revised text copy. The PDF itself is unchanged.');
+      } catch (error) {
+        setStatus(error.message || 'This PDF could not be read. Try another PDF.', true);
+      }
       return;
     }
 
@@ -155,11 +184,11 @@
           setStatus('No readable text was found in this Word document.', true);
           return;
         }
-        showTextEditor(result.value, file.name);
+        showTextEditor(result.value, file.name, 'Extracted text only. Word formatting and the original file are not changed.');
         if (result.messages && result.messages.length) {
           setStatus('Word text extracted. Some document formatting is not carried into the editable text copy.');
         }
-      } catch (error) {
+      } catch {
         setStatus('This Word file could not be read. Try opening and saving it again as .docx.', true);
       }
     }
