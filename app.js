@@ -55,6 +55,39 @@
     editor.spellcheck = true;
     editor.value = text;
 
+    const instructionPanel = document.createElement('section');
+    instructionPanel.className = 'field-corrections';
+    const instructionTitle = document.createElement('strong');
+    instructionTitle.textContent = 'Tell MarketLift what to correct';
+    const instructionHint = document.createElement('small');
+    instructionHint.textContent = 'For now, use a simple instruction: replace OLD TEXT with NEW TEXT, or change OLD TEXT to NEW TEXT. The exact old text must appear in the editable copy.';
+    const instructionInput = document.createElement('textarea');
+    instructionInput.setAttribute('aria-label', 'Describe the text correction');
+    instructionInput.placeholder = 'Example: replace JOHN with JAMES';
+    instructionInput.rows = 3;
+    instructionInput.style.width = '100%';
+    instructionInput.style.minHeight = '76px';
+    instructionInput.style.padding = '11px';
+    instructionInput.style.border = '1px solid var(--line)';
+    instructionInput.style.borderRadius = '9px';
+    instructionInput.style.background = '#fff';
+    instructionInput.style.color = 'var(--ink)';
+    instructionInput.style.font = 'inherit';
+    const applyInstruction = makeButton('Apply instruction', 'primary-button', () => {
+      const command = instructionInput.value.trim();
+      const match = command.match(/^(?:please\\s+)?(?:replace|change)\\s+(.+?)\\s+(with|to)\\s+(.+?)\\.?$/i);
+      if (!match) return setStatus('Use this format: replace OLD TEXT with NEW TEXT.', true);
+      const oldText = match[1].trim().replace(/^["“']|["”']$/g, '');
+      const newText = match[3].trim().replace(/^["“']|["”']$/g, '');
+      if (!oldText || !newText) return setStatus('Enter both the existing text and the corrected text.', true);
+      if (!editor.value.includes(oldText)) return setStatus('I could not find "' + oldText + '" in the editable text. Check the spelling and try again.', true);
+      const occurrences = editor.value.split(oldText).length - 1;
+      editor.value = editor.value.split(oldText).join(newText);
+      updateCount();
+      setStatus('Instruction applied to ' + occurrences + ' matching occurrence(s). Review the corrected text before exporting.');
+    });
+    instructionPanel.append(instructionTitle, instructionHint, instructionInput, applyInstruction);
+
     const fieldPanel = document.createElement('section');
     fieldPanel.className = 'field-corrections';
     const fieldTitle = document.createElement('strong');
@@ -68,7 +101,7 @@
     }
     const fieldTypes = [
       { label: 'Date', regex: /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi },
-      { label: 'Amount', regex: /(?:₦|NGN|\$|USD|£|€)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
+      { label: 'Amount', regex: /(?:â¦|NGN|\$|USD|Â£|â¬)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
       { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\s*[:=-]\s*.+$/gim }
     ];
     fieldTypes.forEach(field => {
@@ -104,7 +137,7 @@
     count.className = 'text-count';
     function updateCount() {
       const words = editor.value.trim() ? editor.value.trim().split(/\s+/).length : 0;
-      count.textContent = words + ' words · ' + editor.value.length + ' characters';
+      count.textContent = words + ' words Â· ' + editor.value.length + ' characters';
     }
     editor.addEventListener('input', updateCount);
     updateCount();
@@ -207,18 +240,42 @@
       }
     });
     actions.append(reset, download, downloadDocx, downloadPdf);
-    wrap.append(heading, fieldPanel, count, editor, tools, actions);
+    wrap.append(heading, instructionPanel, fieldPanel, count, editor, tools, actions);
     preview.replaceChildren(wrap);
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
   }
 
+  async function loadOcrEngine() {
+    if (window.Tesseract && typeof window.Tesseract.recognize === 'function') return window.Tesseract;
+    const sources = [
+      'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+      'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'
+    ];
+    for (const url of sources) {
+      try {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = url;
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Could not load OCR library from ' + url));
+          document.head.appendChild(script);
+        });
+        if (window.Tesseract && typeof window.Tesseract.recognize === 'function') return window.Tesseract;
+      } catch (error) {
+        // Try the next trusted CDN.
+      }
+    }
+    throw new Error('The OCR reading tool could not load. Check your connection and try again.');
+  }
+
   async function recognizeImage(source, progressLabel) {
-    if (!window.Tesseract) throw new Error('OCR engine did not load. Check your internet connection and refresh.');
-    setStatus(progressLabel + ' — reading text from image. This can take a little time…');
-    const result = await window.Tesseract.recognize(source, 'eng', {
+    const ocr = await loadOcrEngine();
+    setStatus(progressLabel + ' â reading text from image. This can take a little timeâ¦');
+    const result = await ocr.recognize(source, 'eng', {
       logger: message => {
         if (message.status === 'recognizing text' && typeof message.progress === 'number') {
-          setStatus(progressLabel + ' — OCR ' + Math.round(message.progress * 100) + '%');
+          setStatus(progressLabel + ' â OCR ' + Math.round(message.progress * 100) + '%');
         }
       }
     });
@@ -258,7 +315,7 @@
 
     clearPreview();
     title.textContent = file.name;
-    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB · ' + extension.toUpperCase();
+    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB Â· ' + extension.toUpperCase();
     panel.hidden = false;
 
     if (extension === 'png' || extension === 'jpg' || extension === 'jpeg') {
@@ -286,7 +343,7 @@
     }
 
     if (extension === 'pdf') {
-      setStatus('Reading PDF text…');
+      setStatus('Reading PDF textâ¦');
       try {
         const extracted = await extractPdfText(file);
         if (!extracted.replace(/--- Page \\d+ ---/g, '').trim()) {
