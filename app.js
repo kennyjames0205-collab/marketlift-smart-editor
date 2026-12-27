@@ -419,6 +419,40 @@
     return pages.join('\\n\\n');
   }
 
+  async function showPdfPageEditor(file) {
+    if (!window.pdfjsLib) throw new Error('PDF reader did not load.');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    let pageNumber = 1;
+    async function renderPage() {
+      setStatus('Rendering PDF page ' + pageNumber + ' of ' + pdf.numPages + '…');
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1.6 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('Could not prepare this PDF page.');
+      if (activeUrl) URL.revokeObjectURL(activeUrl);
+      activeUrl = URL.createObjectURL(blob);
+      const layout = await recognizeImage(canvas, 'PDF page ' + pageNumber + ' of ' + pdf.numPages, true);
+      showDirectImageEditor({ name: file.name.replace(/\.pdf$/i, '') + '-page-' + pageNumber }, layout);
+      const nav = document.createElement('div');
+      nav.className = 'editor-heading';
+      nav.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px;';
+      const previous = makeButton('Previous page', 'secondary-button', () => { if (pageNumber > 1) { pageNumber -= 1; renderPage().catch(error => setStatus(error.message, true)); } });
+      const next = makeButton('Next page', 'secondary-button', () => { if (pageNumber < pdf.numPages) { pageNumber += 1; renderPage().catch(error => setStatus(error.message, true)); } });
+      previous.disabled = pageNumber === 1;
+      next.disabled = pageNumber === pdf.numPages;
+      const label = document.createElement('small');
+      label.textContent = 'Page ' + pageNumber + ' of ' + pdf.numPages + ' — download each edited page before moving on.';
+      nav.append(previous, label, next);
+      preview.append(nav);
+    }
+    await renderPage();
+  }
+
   async function showFile(file) {
     if (!file) return;
     const extension = file.name.split('.').pop().toLowerCase();
@@ -454,17 +488,10 @@
     }
 
     if (extension === 'pdf') {
-      setStatus('Reading PDF textÃÂ¢ÃÂÃÂ¦');
       try {
-        const extracted = await extractPdfText(file);
-        if (!extracted.replace(/--- Page \\d+ ---/g, '').trim()) {
-          setStatus('No readable text was found in this PDF.', true);
-          return;
-        }
-        showTextEditor(extracted, file.name, 'Text extracted from PDF pages. Check OCR carefully; original PDF layout is unchanged.');
-        setStatus('PDF text extracted. Check dates, names and amounts carefully before downloading a revised copy.');
+        await showPdfPageEditor(file);
       } catch (error) {
-        setStatus(error.message || 'This PDF could not be read. Try another PDF.', true);
+        setStatus(error.message || 'This PDF could not be opened for page editing.', true);
       }
       return;
     }
