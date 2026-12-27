@@ -131,7 +131,37 @@
         setStatus('Word export failed: ' + (error.message || 'please try again.'), true);
       }
     });
-    actions.append(reset, download, downloadDocx);
+    const downloadPdf = makeButton('Download revised PDF', 'secondary-button', () => {
+      const JsPDF = window.jspdf && window.jspdf.jsPDF;
+      if (!JsPDF) {
+        setStatus('PDF export library did not load. Check your internet connection and refresh.', true);
+        return;
+      }
+      try {
+        const pdf = new JsPDF({ unit: 'mm', format: 'a4' });
+        const margin = 18;
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const maxWidth = pageWidth - margin * 2;
+        const lineHeight = 6;
+        let y = margin;
+        const lines = pdf.splitTextToSize(editor.value, maxWidth);
+        lines.forEach(line => {
+          if (y > pageHeight - margin) {
+            pdf.addPage();
+            y = margin;
+          }
+          pdf.text(line, margin, y);
+          y += lineHeight;
+        });
+        const base = sourceName.replace(/\\.[^.]+$/, '') || 'document';
+        pdf.save(base + '-revised.pdf');
+        setStatus('A new PDF was created from your edited text. Original PDF layout and formatting are not preserved.');
+      } catch (error) {
+        setStatus('PDF export failed: ' + (error.message || 'please try again.'), true);
+      }
+    });
+    actions.append(reset, download, downloadDocx, downloadPdf);
     wrap.append(heading, count, editor, tools, actions);
     preview.replaceChildren(wrap);
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
