@@ -105,7 +105,33 @@
       URL.revokeObjectURL(url);
       setStatus('Your revised text copy is ready. The original file remains unchanged.');
     });
-    actions.append(reset, download);
+    const downloadDocx = makeButton('Download revised Word (.docx)', 'secondary-button', async () => {
+      if (!window.docx) {
+        setStatus('Word export library did not load. Check your internet connection and refresh.', true);
+        return;
+      }
+      try {
+        const { Document, Packer, Paragraph, TextRun } = window.docx;
+        const paragraphs = editor.value.split(/\\r?\\n/).map(line =>
+          new Paragraph({ children: [new TextRun(line || ' ')] })
+        );
+        const documentFile = new Document({ sections: [{ children: paragraphs }] });
+        const blob = await Packer.toBlob(documentFile);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const base = sourceName.replace(/\\.[^.]+$/, '') || 'document';
+        link.href = url;
+        link.download = base + '-revised.docx';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus('A new Word document was created from your edited text. Original formatting is not preserved.');
+      } catch (error) {
+        setStatus('Word export failed: ' + (error.message || 'please try again.'), true);
+      }
+    });
+    actions.append(reset, download, downloadDocx);
     wrap.append(heading, count, editor, tools, actions);
     preview.replaceChildren(wrap);
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
