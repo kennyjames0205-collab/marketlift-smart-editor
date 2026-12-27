@@ -55,85 +55,6 @@
     editor.spellcheck = true;
     editor.value = text;
 
-    const instructionPanel = document.createElement('section');
-    instructionPanel.className = 'field-corrections';
-    const instructionTitle = document.createElement('strong');
-    instructionTitle.textContent = 'Tell MarketLift what to correct';
-    const instructionHint = document.createElement('small');
-    instructionHint.textContent = 'INSTRUCTIONS GO HERE — not in the document box below. Example: replace JOHN with JAMES. Only supported text corrections are applied to the document.';
-    const instructionInput = document.createElement('textarea');
-    instructionInput.setAttribute('aria-label', 'Describe the text correction');
-    instructionInput.placeholder = 'Example: replace JOHN with JAMES';
-    instructionInput.rows = 3;
-    instructionInput.style.width = '100%';
-    instructionInput.style.minHeight = '76px';
-    instructionInput.style.padding = '11px';
-    instructionInput.style.border = '1px solid var(--line)';
-    instructionInput.style.borderRadius = '9px';
-    instructionInput.style.background = '#fff';
-    instructionInput.style.color = 'var(--ink)';
-    instructionInput.style.font = 'inherit';
-    const applyInstruction = makeButton('Apply instruction', 'primary-button', () => {
-      const command = instructionInput.value.trim();
-      if (/\\b(amount|total|payment|paid|balance|transaction)\\b/i.test(command)) return setStatus('This editor cannot change financial transaction details on a receipt. Keep the original receipt unchanged and create a separate, clearly labelled correction note instead.', true);
-      const match = command.match(/^(?:please\s+)?(?:replace|change)\s+(.+?)\s+(with|to)\s+(.+?)\.?$/i);
-      if (!match) return setStatus('Use this format: replace OLD TEXT with NEW TEXT.', true);
-      const oldText = match[1].trim().replace(/^["Ã¢ÂÂ']|["Ã¢ÂÂ']$/g, '');
-      const newText = match[3].trim().replace(/^["Ã¢ÂÂ']|["Ã¢ÂÂ']$/g, '');
-      if (!oldText || !newText) return setStatus('Enter both the existing text and the corrected text.', true);
-      if (!editor.value.includes(oldText)) return setStatus('I could not find "' + oldText + '" in the editable text. Check the spelling and try again.', true);
-      const occurrences = editor.value.split(oldText).length - 1;
-      editor.value = editor.value.split(oldText).join(newText);
-      updateCount();
-      setStatus('Instruction applied to ' + occurrences + ' matching occurrence(s). Review the corrected text before exporting.');
-    });
-    instructionPanel.append(instructionTitle, instructionHint, instructionInput, applyInstruction);
-
-    const fieldPanel = document.createElement('section');
-    fieldPanel.className = 'field-corrections';
-    const fieldTitle = document.createElement('strong');
-    fieldTitle.textContent = 'Quick corrections';
-    const fieldHint = document.createElement('small');
-    fieldHint.textContent = 'Choose a detected value or type the exact text to find, then enter the corrected value. This creates a revised copy.';
-    fieldPanel.append(fieldTitle, fieldHint);
-
-    function uniqueMatches(regex) {
-      return Array.from(new Set((editor.value.match(regex) || [])));
-    }
-    const fieldTypes = [
-      { label: 'Date', regex: /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi },
-      { label: 'Amount', regex: /(?:ÃÂ¢ÃÂÃÂ¦|NGN|\$|USD|ÃÂÃÂ£|ÃÂ¢ÃÂÃÂ¬)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
-      { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\s*[:=-]\s*.+$/gim }
-    ];
-    fieldTypes.forEach(field => {
-      const row = document.createElement('div');
-      row.className = 'field-row';
-      const label = document.createElement('label');
-      label.textContent = field.label;
-      const current = document.createElement('input');
-      current.type = 'text';
-      current.placeholder = 'Existing ' + field.label.toLowerCase() + ' (or type it)';
-      current.setAttribute('aria-label', 'Existing ' + field.label);
-      const matches = uniqueMatches(field.regex);
-      if (matches.length) current.value = matches[0];
-      const next = document.createElement('input');
-      next.type = 'text';
-      next.placeholder = 'Corrected ' + field.label.toLowerCase();
-      next.setAttribute('aria-label', 'Corrected ' + field.label);
-      const apply = makeButton('Apply', 'secondary-button', () => {
-        if (!current.value) return setStatus('Enter the existing ' + field.label.toLowerCase() + ' first.', true);
-        if (!next.value) return setStatus('Enter the corrected ' + field.label.toLowerCase() + ' first.', true);
-        if (!editor.value.includes(current.value)) return setStatus('That exact existing value was not found. Check the text and try again.', true);
-        editor.value = editor.value.split(current.value).join(next.value);
-        updateCount();
-        current.value = next.value;
-        next.value = '';
-        setStatus(field.label + ' corrected in the editable copy. The source file remains unchanged.');
-      });
-      row.append(label, current, next, apply);
-      fieldPanel.append(row);
-    });
-
     const count = document.createElement('small');
     count.className = 'text-count';
     function updateCount() {
@@ -241,7 +162,7 @@
       }
     });
     actions.append(reset, download, downloadDocx, downloadPdf);
-    wrap.append(heading, instructionPanel, fieldPanel, count, editor, tools, actions);
+    wrap.append(heading, count, editor, tools, actions);
     preview.replaceChildren(wrap);
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
   }
@@ -421,36 +342,254 @@
 
   async function showPdfPageEditor(file) {
     if (!window.pdfjsLib) throw new Error('PDF reader did not load.');
+    if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('PDF export library did not load.');
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pdfDocument = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pages = [];
     let pageNumber = 1;
-    async function renderPage() {
-      setStatus('Rendering PDF page ' + pageNumber + ' of ' + pdf.numPages + '…');
-      const page = await pdf.getPage(pageNumber);
+    let stage, layer, pageLabel, previous, next;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'text-editor';
+    const heading = document.createElement('div');
+    heading.className = 'editor-heading';
+    const headingStrong = document.createElement('strong');
+    headingStrong.textContent = 'EDIT THE PDF DIRECTLY';
+    const headingHint = document.createElement('small');
+    headingHint.textContent = 'Tap a word on the page to change it. Your edits stay with their pages as you move through the document.';
+    heading.append(headingStrong, headingHint);
+    stage = document.createElement('div');
+    stage.style.cssText = 'position:relative;width:100%;overflow:hidden;border:1px solid #ccd5e2;border-radius:10px;background:#eef2f7;';
+    const pageImage = document.createElement('img');
+    pageImage.alt = 'PDF page editing preview';
+    pageImage.style.cssText = 'display:block;width:100%;height:auto;';
+    layer = document.createElement('div');
+    layer.style.cssText = 'position:absolute;inset:0;';
+    stage.append(pageImage, layer);
+
+    const nav = document.createElement('div');
+    nav.className = 'editor-heading';
+    nav.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px;';
+    previous = makeButton('Previous page', 'secondary-button', () => showPage(pageNumber - 1));
+    next = makeButton('Next page', 'secondary-button', () => showPage(pageNumber + 1));
+    pageLabel = document.createElement('small');
+    nav.append(previous, pageLabel, next);
+    const download = makeButton('Download revised PDF', 'primary-button', async () => {
+      try {
+        setStatus('Preparing your complete revised PDF…');
+        const JsPDF = window.jspdf.jsPDF;
+        const first = pages[0];
+        const firstCanvas = makeEditedCanvas(first);
+        const output = new JsPDF({ unit: 'pt', format: [firstCanvas.width, firstCanvas.height], compress: true });
+        output.addImage(firstCanvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, firstCanvas.width, firstCanvas.height);
+        for (let i = 1; i < pages.length; i += 1) {
+          const canvas = makeEditedCanvas(pages[i]);
+          output.addPage([canvas.width, canvas.height]);
+          output.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, canvas.width, canvas.height);
+        }
+        const base = file.name.replace(/\\.[^.]+$/, '') || 'document';
+        output.save(base + '-revised.pdf');
+        setStatus('Complete revised PDF downloaded. All pages are included; the original upload remains unchanged.');
+      } catch (error) {
+        setStatus('Could not create the revised PDF: ' + (error.message || 'please try again.'), true);
+      }
+    });
+
+    function makeEditedCanvas(state) {
+      const canvas = document.createElement('canvas');
+      canvas.width = state.canvas.width;
+      canvas.height = state.canvas.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(state.canvas, 0, 0);
+      state.words.forEach((word, index) => {
+        if (!state.edits.has(index) || !word.bbox) return;
+        const box = word.bbox;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+        ctx.fillStyle = '#111';
+        ctx.font = Math.max(10, box.y1 - box.y0) + 'px Arial';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(state.edits.get(index), box.x0, box.y1 - 1);
+      });
+      if (state.isPaymentProof && state.edits.size) {
+        const band = Math.max(40, Math.round(canvas.width * 0.06));
+        ctx.fillStyle = 'rgba(145,20,20,.94)';
+        ctx.fillRect(0, canvas.height - band, canvas.width, band);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold ' + Math.max(14, Math.round(band * .32)) + 'px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('EDITED COPY', canvas.width / 2, canvas.height - band / 2 + 6);
+      }
+      return canvas;
+    }
+
+    async function loadPage(number) {
+      if (pages[number - 1]) return pages[number - 1];
+      setStatus('Reading PDF page ' + number + ' of ' + pdfDocument.numPages + '…');
+      const page = await pdfDocument.getPage(number);
       const viewport = page.getViewport({ scale: 1.6 });
       const canvas = document.createElement('canvas');
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('Could not prepare this PDF page.');
-      if (activeUrl) URL.revokeObjectURL(activeUrl);
-      activeUrl = URL.createObjectURL(blob);
-      const layout = await recognizeImage(canvas, 'PDF page ' + pageNumber + ' of ' + pdf.numPages, true);
-      showDirectImageEditor({ name: file.name.replace(/\.pdf$/i, '') + '-page-' + pageNumber }, layout);
-      const nav = document.createElement('div');
-      nav.className = 'editor-heading';
-      nav.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px;';
-      const previous = makeButton('Previous page', 'secondary-button', () => { if (pageNumber > 1) { pageNumber -= 1; renderPage().catch(error => setStatus(error.message, true)); } });
-      const next = makeButton('Next page', 'secondary-button', () => { if (pageNumber < pdf.numPages) { pageNumber += 1; renderPage().catch(error => setStatus(error.message, true)); } });
-      previous.disabled = pageNumber === 1;
-      next.disabled = pageNumber === pdf.numPages;
-      const label = document.createElement('small');
-      label.textContent = 'Page ' + pageNumber + ' of ' + pdf.numPages + ' — download each edited page before moving on.';
-      nav.append(previous, label, next);
-      preview.append(nav);
+      const ocrResult = await recognizeImage(canvas, 'PDF page ' + number + ' of ' + pdfDocument.numPages, true);
+      const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
+      const text = String(ocrResult && ocrResult.data && ocrResult.data.text || '');
+      return pages[number - 1] = {
+        canvas, words, edits: new Map(),
+        isPaymentProof: /\\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\\b/i.test(text)
+      };
     }
-    await renderPage();
+
+    async function showPage(number) {
+      if (number < 1 || number > pdfDocument.numPages) return;
+      pageNumber = number;
+      try {
+        const state = await loadPage(number);
+        pageImage.src = state.canvas.toDataURL('image/png');
+        await new Promise(resolve => {
+          if (pageImage.complete && pageImage.naturalWidth) resolve();
+          else { pageImage.onload = resolve; pageImage.onerror = resolve; }
+        });
+        layer.replaceChildren();
+        const sx = pageImage.clientWidth / pageImage.naturalWidth;
+        const sy = pageImage.clientHeight / pageImage.naturalHeight;
+        const protectedField = /[0-9₦$€£%]|\\b(total|amount|paid|payment|balance|transaction|date|reference|ref)\\b/i;
+        state.words.forEach((word, index) => {
+          if (!word.bbox || !word.text) return;
+          const box = word.bbox;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = state.edits.get(index) || word.text;
+          button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(12, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(12, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
+          button.addEventListener('click', () => {
+            if (state.isPaymentProof && protectedField.test(word.text)) {
+              setStatus('Transaction values on payment-proof documents cannot be altered to misrepresent a payment.', true);
+              return;
+            }
+            const replacement = prompt('Edit this word:', state.edits.get(index) || word.text);
+            if (replacement === null) return;
+            if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
+            state.edits.set(index, replacement.trim());
+            button.textContent = replacement.trim();
+            setStatus('Page ' + number + ' updated. Your edit is saved in this editing session.');
+          });
+          layer.append(button);
+        });
+        previous.disabled = number === 1;
+        next.disabled = number === pdfDocument.numPages;
+        pageLabel.textContent = 'Page ' + number + ' of ' + pdfDocument.numPages;
+        setStatus('Tap words to edit. Your changes remain saved as you move between pages.');
+      } catch (error) {
+        setStatus('Could not open PDF page ' + number + ': ' + (error.message || 'please try again.'), true);
+      }
+    }
+
+    wrap.append(heading, stage, nav, download);
+    preview.replaceChildren(wrap);
+    await showPage(1);
+  }
+
+  function showDocxEditor(html, sourceName) {
+    const wrap = document.createElement('div');
+    wrap.className = 'text-editor';
+    const heading = document.createElement('div');
+    heading.className = 'editor-heading';
+    const strong = document.createElement('strong');
+    strong.textContent = 'EDIT YOUR WORD DOCUMENT';
+    const hint = document.createElement('small');
+    hint.textContent = 'Tap directly into the document and edit its text. Basic headings, paragraphs, bold and italic formatting are retained in the revised Word copy.';
+    heading.append(strong, hint);
+
+    const paper = document.createElement('div');
+    paper.className = 'document-editor';
+    paper.contentEditable = 'true';
+    paper.setAttribute('role', 'textbox');
+    paper.setAttribute('aria-label', 'Editable Word document');
+    paper.setAttribute('aria-multiline', 'true');
+    paper.spellcheck = true;
+    paper.style.cssText = 'min-height:420px;padding:28px 24px;background:#fff;color:#172235;border:1px solid #cbd5e1;border-radius:8px;line-height:1.6;overflow-wrap:anywhere;';
+
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const allowedTags = new Set(['P','DIV','H1','H2','H3','H4','H5','H6','STRONG','B','EM','I','U','S','UL','OL','LI','BR','BLOCKQUOTE','TABLE','THEAD','TBODY','TR','TD','TH']);
+    function cleanNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || '');
+      if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
+      const tag = node.tagName.toUpperCase();
+      if (!allowedTags.has(tag)) {
+        const fragment = document.createDocumentFragment();
+        Array.from(node.childNodes).forEach(child => fragment.append(cleanNode(child)));
+        return fragment;
+      }
+      const clean = document.createElement(tag.toLowerCase());
+      Array.from(node.childNodes).forEach(child => clean.append(cleanNode(child)));
+      return clean;
+    }
+    Array.from(parsed.body.childNodes).forEach(node => paper.append(cleanNode(node)));
+    if (!paper.textContent.trim()) {
+      setStatus('No readable text was found in this Word document.', true);
+      return;
+    }
+
+    const download = makeButton('Download revised Word (.docx)', 'primary-button', async () => {
+      if (!window.docx) return setStatus('Word export library did not load. Refresh and try again.', true);
+      try {
+        const { Document, Packer, Paragraph, TextRun, HeadingLevel } = window.docx;
+        function collectRuns(node, style = {}) {
+          const runs = [];
+          node.childNodes.forEach(child => {
+            if (child.nodeType === Node.TEXT_NODE) {
+              if (child.nodeValue) runs.push(new TextRun({ text: child.nodeValue, bold: !!style.bold, italics: !!style.italics, underline: style.underline ? {} : undefined, strike: !!style.strike }));
+            } else if (child.nodeType === Node.ELEMENT_NODE) {
+              const tag = child.tagName.toLowerCase();
+              const nextStyle = { ...style, bold: style.bold || tag === 'b' || tag === 'strong', italics: style.italics || tag === 'i' || tag === 'em', underline: style.underline || tag === 'u', strike: style.strike || tag === 's' };
+              runs.push(...collectRuns(child, nextStyle));
+            }
+          });
+          return runs;
+        }
+        const blocks = Array.from(paper.children);
+        const paragraphs = [];
+        function addBlock(element, listType) {
+          const tag = element.tagName.toLowerCase();
+          if (tag === 'ul' || tag === 'ol') {
+            Array.from(element.children).forEach(li => addBlock(li, tag));
+            return;
+          }
+          if (tag === 'table') {
+            Array.from(element.querySelectorAll('tr')).forEach(row => {
+              const cells = Array.from(row.children).map(cell => cell.textContent.trim()).join('   |   ');
+              paragraphs.push(new Paragraph({ children: [new TextRun(cells)] }));
+            });
+            return;
+          }
+          const options = { children: collectRuns(element) };
+          if (!options.children.length) options.children = [new TextRun(' ')];
+          if (/^h[1-6]$/.test(tag)) options.heading = HeadingLevel['HEADING_' + tag.slice(1)];
+          if (listType === 'ul') options.bullet = { indent: 360 };
+          if (listType === 'ol') options.children.unshift(new TextRun('1. '));
+          paragraphs.push(new Paragraph(options));
+        }
+        blocks.forEach(block => addBlock(block));
+        if (!paragraphs.length) paragraphs.push(new Paragraph({ children: collectRuns(paper) }));
+        const output = new Document({ sections: [{ children: paragraphs }] });
+        const blob = await Packer.toBlob(output);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = (sourceName.replace(/\\.[^.]+$/, '') || 'document') + '-revised.docx';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+        setStatus('Your revised Word document is ready. The uploaded original remains unchanged.');
+      } catch (error) {
+        setStatus('Word export failed: ' + (error.message || 'please try again.'), true);
+      }
+    });
+    wrap.append(heading, paper, download);
+    preview.replaceChildren(wrap);
+    setStatus('Word document opened. Tap directly on the document to edit its content.');
   }
 
   async function showFile(file) {
@@ -511,14 +650,10 @@
         return;
       }
       try {
-        const result = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-        if (!result.value.trim()) {
-          setStatus('No readable text was found in this Word document.', true);
-          return;
-        }
-        showTextEditor(result.value, file.name, 'Extracted text only. Word formatting and the original file are not changed.');
+        const result = await window.mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+        showDocxEditor(result.value, file.name);
         if (result.messages && result.messages.length) {
-          setStatus('Word text extracted. Some document formatting is not carried into the editable text copy.');
+          setStatus('Word document opened. Some advanced formatting may not be represented in this editing preview.');
         }
       } catch {
         setStatus('This Word file could not be read. Try opening and saving it again as .docx.', true);
