@@ -212,6 +212,19 @@
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
   }
 
+  async function recognizeImage(source, progressLabel) {
+    if (!window.Tesseract) throw new Error('OCR engine did not load. Check your internet connection and refresh.');
+    setStatus(progressLabel + ' — reading text from image. This can take a little time…');
+    const result = await window.Tesseract.recognize(source, 'eng', {
+      logger: message => {
+        if (message.status === 'recognizing text' && typeof message.progress === 'number') {
+          setStatus(progressLabel + ' — OCR ' + Math.round(message.progress * 100) + '%');
+        }
+      }
+    });
+    return (result.data && result.data.text || '').trim();
+  }
+
   async function extractPdfText(file) {
     if (!window.pdfjsLib) throw new Error('PDF reader did not load.');
     window.pdfjsLib.GlobalWorkerOptions.workerSrc =
