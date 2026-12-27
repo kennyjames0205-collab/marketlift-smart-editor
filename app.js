@@ -297,7 +297,7 @@
     const strong = document.createElement('strong');
     strong.textContent = 'TAP WORDS ON THE DOCUMENT TO EDIT';
     const hint = document.createElement('small');
-    hint.textContent = 'Ordinary text only. Numeric, date, currency and payment fields are locked. Your original file stays unchanged.';
+    hint.textContent = 'Tap any detected word to edit it, including names, dates and numbers. Your original file stays unchanged.';
     heading.append(strong, hint);
     const stage = document.createElement('div');
     stage.style.cssText = 'position:relative;width:100%;overflow:hidden;border:1px solid #ccd5e2;border-radius:10px;background:#eef2f7;';
@@ -309,7 +309,9 @@
     layer.style.cssText = 'position:absolute;inset:0;';
     stage.append(img, layer);
     const edits = new Map();
-    const locked = /[0-9₦$€£%]|\\b(total|amount|paid|payment|balance|transaction|date|invoice|receipt|ref|reference)\\b/i;
+    const ocrText = String(ocrResult.data.text || '').toLowerCase();
+    const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
+    const protectedField = /[0-9₦$€£%]|\b(total|amount|paid|payment|balance|transaction|date|reference|ref)\b/i;
     function renderWords() {
       layer.replaceChildren();
       const sx = img.clientWidth / img.naturalWidth;
@@ -322,24 +324,25 @@
         button.textContent = edits.get(index) || word.text;
         button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
         button.addEventListener('click', () => {
-          if (locked.test(word.text)) {
-            setStatus('That word is protected because it may be a financial, date or payment detail.', true);
+          if (isPaymentProof && protectedField.test(word.text)) {
+            setStatus('Transaction values on payment-proof documents cannot be altered to misrepresent a payment.', true);
             return;
           }
           const next = prompt('Edit this word:', edits.get(index) || word.text);
           if (next === null) return;
-          if (!next.trim() || /[0-9₦$€£%]/.test(next)) {
-            setStatus('Enter ordinary text only. Numbers and currency values are locked.', true);
+          if (!next.trim()) {
+            setStatus('Enter the replacement text first.', true);
             return;
           }
           edits.set(index, next.trim());
           renderWords();
-          setStatus('Preview updated. Download creates a clearly marked edited copy.');
+          setStatus('Preview updated. Your original upload remains unchanged.');
         });
         layer.append(button);
       });
     }
     img.addEventListener('load', renderWords);
+    if (img.complete && img.naturalWidth) renderWords();
     const download = makeButton('Download edited copy', 'primary-button', () => {
       const canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth;
@@ -355,19 +358,21 @@
         ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
         ctx.fillText(edits.get(index), box.x0, box.y1-1);
       });
-      const band = Math.max(40, Math.round(canvas.width*0.06));
-      ctx.fillStyle = 'rgba(145,20,20,.94)';
-      ctx.fillRect(0, canvas.height-band, canvas.width, band);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold ' + Math.max(14, Math.round(band*.32)) + 'px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText('EDITED COPY — NOT PAYMENT PROOF', canvas.width/2, canvas.height-band/2+6);
+      if (isPaymentProof && edits.size) {
+        const band = Math.max(40, Math.round(canvas.width*0.06));
+        ctx.fillStyle = 'rgba(145,20,20,.94)';
+        ctx.fillRect(0, canvas.height-band, canvas.width, band);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold ' + Math.max(14, Math.round(band*.32)) + 'px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('EDITED COPY', canvas.width/2, canvas.height-band/2+6);
+      }
       canvas.toBlob(blob => {
         if (!blob) return setStatus('Could not create the edited image.', true);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = file.name.replace(/\\.[^.]+$/, '') + '-edited-copy.png';
+        a.download = file.name.replace(/\.[^.]+$/, '') + '-edited-copy.png';
         document.body.append(a);
         a.click();
         a.remove();
@@ -377,7 +382,7 @@
     });
     wrap.append(heading, stage, download);
     preview.replaceChildren(wrap);
-    setStatus('Tap an ordinary word on the document to edit it. Financial details are locked.');
+    setStatus('Tap any detected word on the document to edit it.');
   }
 
   function showManualImageEditor(file, note) {
