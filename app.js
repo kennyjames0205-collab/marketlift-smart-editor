@@ -270,7 +270,7 @@
     throw new Error('The OCR reading tool could not load. Check your connection and try again.');
   }
 
-  async function recognizeImage(source, progressLabel) {
+  async function recognizeImage(source, progressLabel, returnLayout = false) {
     const ocr = await loadOcrEngine();
     setStatus(progressLabel + ' ÃÂ¢ÃÂÃÂ reading text from image. This can take a little timeÃÂ¢ÃÂÃÂ¦');
     const result = await ocr.recognize(source, 'eng', {
@@ -280,7 +280,104 @@
         }
       }
     });
-    return (result.data && result.data.text || '').trim();
+    return returnLayout ? result : (result.data && result.data.text || '').trim();
+  }
+
+  
+  function showDirectImageEditor(file, ocrResult) {
+    const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
+    if (!words.length || !activeUrl) {
+      showManualImageEditor(file, 'Could not detect selectable words. The original image is still available above.');
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'text-editor';
+    const heading = document.createElement('div');
+    heading.className = 'editor-heading';
+    const strong = document.createElement('strong');
+    strong.textContent = 'TAP WORDS ON THE DOCUMENT TO EDIT';
+    const hint = document.createElement('small');
+    hint.textContent = 'Ordinary text only. Numeric, date, currency and payment fields are locked. Your original file stays unchanged.';
+    heading.append(strong, hint);
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:relative;width:100%;overflow:hidden;border:1px solid #ccd5e2;border-radius:10px;background:#eef2f7;';
+    const img = document.createElement('img');
+    img.src = activeUrl;
+    img.alt = 'Document editing preview';
+    img.style.cssText = 'display:block;width:100%;height:auto;';
+    const layer = document.createElement('div');
+    layer.style.cssText = 'position:absolute;inset:0;';
+    stage.append(img, layer);
+    const edits = new Map();
+    const locked = /[0-9₦$€£%]|\\b(total|amount|paid|payment|balance|transaction|date|invoice|receipt|ref|reference)\\b/i;
+    function renderWords() {
+      layer.replaceChildren();
+      const sx = img.clientWidth / img.naturalWidth;
+      const sy = img.clientHeight / img.naturalHeight;
+      words.forEach((word, index) => {
+        if (!word.bbox || !word.text) return;
+        const box = word.bbox;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = edits.get(index) || word.text;
+        button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
+        button.addEventListener('click', () => {
+          if (locked.test(word.text)) {
+            setStatus('That word is protected because it may be a financial, date or payment detail.', true);
+            return;
+          }
+          const next = prompt('Edit this word:', edits.get(index) || word.text);
+          if (next === null) return;
+          if (!next.trim() || /[0-9₦$€£%]/.test(next)) {
+            setStatus('Enter ordinary text only. Numbers and currency values are locked.', true);
+            return;
+          }
+          edits.set(index, next.trim());
+          renderWords();
+          setStatus('Preview updated. Download creates a clearly marked edited copy.');
+        });
+        layer.append(button);
+      });
+    }
+    img.addEventListener('load', renderWords);
+    const download = makeButton('Download edited copy', 'primary-button', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      words.forEach((word, index) => {
+        if (!edits.has(index) || !word.bbox) return;
+        const box = word.bbox;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x0, box.y0, box.x1-box.x0, box.y1-box.y0);
+        ctx.fillStyle = '#111';
+        ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
+        ctx.fillText(edits.get(index), box.x0, box.y1-1);
+      });
+      const band = Math.max(40, Math.round(canvas.width*0.06));
+      ctx.fillStyle = 'rgba(145,20,20,.94)';
+      ctx.fillRect(0, canvas.height-band, canvas.width, band);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold ' + Math.max(14, Math.round(band*.32)) + 'px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('EDITED COPY — NOT PAYMENT PROOF', canvas.width/2, canvas.height-band/2+6);
+      canvas.toBlob(blob => {
+        if (!blob) return setStatus('Could not create the edited image.', true);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name.replace(/\\.[^.]+$/, '') + '-edited-copy.png';
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setStatus('Edited copy downloaded. The original file was not changed.');
+      }, 'image/png');
+    });
+    wrap.append(heading, stage, download);
+    preview.replaceChildren(wrap);
+    setStatus('Tap an ordinary word on the document to edit it. Financial details are locked.');
   }
 
   function showManualImageEditor(file, note) {
@@ -336,18 +433,13 @@
       image.alt = 'Original uploaded image';
       preview.replaceChildren(image);
       try {
-        const extracted = await recognizeImage(file, 'Reading image');
-        if (!extracted) {
+        const extracted = await recognizeImage(file, 'Reading image', true);
+        if (!extracted || !(extracted.data && extracted.data.text)) {
           showManualImageEditor(file, 'MarketLift could not detect the words automatically. You can still type or paste the text below.');
           setStatus('The picture uploaded, but automatic reading did not work. You can type the text in the editing box below.', true);
           return;
         }
-        showTextEditor(extracted, file.name, 'Text recognized from your image. Check OCR carefully; the original image is unchanged.');
-        const imagePreview = document.createElement('img');
-        imagePreview.src = activeUrl;
-        imagePreview.alt = 'Original uploaded image';
-        preview.prepend(imagePreview);
-        setStatus('Image text extracted. Check names, dates and amounts carefully before using the revised copy.');
+        showDirectImageEditor(file, extracted);
       } catch (error) {
         console.error('MarketLift image OCR failed:', error);
         showManualImageEditor(file, 'Automatic reading did not work. Type or paste the receipt text into the editable box below. The original picture is still shown for reference.');
