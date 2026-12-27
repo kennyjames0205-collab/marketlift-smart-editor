@@ -175,21 +175,25 @@
       'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'
     ];
     for (const url of sources) {
+      setStatus('Reading image — loading text recognition library…');
       try {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = url;
-          script.async = true;
-          script.onload = resolve;
-          script.onerror = () => reject(new Error('Could not load OCR library from ' + url));
-          document.head.appendChild(script);
-        });
+        await Promise.race([
+          new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = url;
+            script.async = true;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('OCR library could not load from this source.'));
+            document.head.appendChild(script);
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('OCR library download timed out.')), 12000))
+        ]);
         if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') return window.Tesseract;
       } catch (error) {
-        // Try the next trusted CDN.
+        // Try the backup CDN before reporting a failure.
       }
     }
-    throw new Error('The OCR reading tool could not load. Check your connection and try again.');
+    throw new Error('The text recognition library could not load. Your image is safe; check the connection and retry.');
   }
 
   async function recognizeImage(source, progressLabel, returnLayout = false) {
@@ -211,16 +215,20 @@
         let lastError;
         for (const config of configs) {
           try {
-            return await ocr.createWorker('eng', 1, {
+            setStatus(progressLabel + ' — starting text recognition engine…');
+            const workerPromise = ocr.createWorker('eng', 1, {
               ...config,
               logger: message => {
                 if (message.status === 'recognizing text' && typeof message.progress === 'number') {
-                  setStatus(progressLabel + ' — OCR ' + Math.round(message.progress * 100) + '%');
-                } else if (message.status === 'loading language' || message.status === 'initializing tesseract') {
-                  setStatus(progressLabel + ' — preparing text reader');
+                  setStatus(progressLabel + ' — reading text ' + Math.round(message.progress * 100) + '%');
+                } else if (message.status === 'loading language') {
+                  setStatus(progressLabel + ' — downloading English text data…');
+                } else if (message.status === 'initializing tesseract') {
+                  setStatus(progressLabel + ' — starting text reader…');
                 }
               }
             });
+            return await Promise.race([workerPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('OCR engine startup timed out on this source.')), 25000))]);
           } catch (error) {
             lastError = error;
           }
@@ -232,7 +240,7 @@
       });
     }
     setStatus(progressLabel + ' — reading text from image. This can take a little time…');
-    const worker = await Promise.race([ocrWorkerPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('OCR engine initialization timed out while loading its language files.')), 45000))]);
+    const worker = await ocrWorkerPromise;
     const result = await worker.recognize(source);
     return returnLayout ? result : (result.data && result.data.text || '').trim();
   }
