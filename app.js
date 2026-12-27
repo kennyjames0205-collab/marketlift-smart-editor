@@ -41,7 +41,6 @@
     originalText = text;
     const wrapper = document.createElement('div');
     wrapper.className = 'text-editor';
-
     const heading = document.createElement('div');
     heading.className = 'editor-heading';
     const headingText = document.createElement('div');
@@ -74,8 +73,7 @@
         return;
       }
       const before = editor.value;
-      const escaped = find.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const count = (before.match(new RegExp(escaped, 'g')) || []).length;
+      const count = before.split(find.value).length - 1;
       if (!count) {
         setStatus('No matching text was found.');
         return;
@@ -105,7 +103,6 @@
       setStatus('Your revised text file has been prepared for download.');
     });
     actions.append(resetButton, downloadButton);
-
     wrapper.append(heading, editor, tools, actions);
     preview.append(wrapper);
     setStatus('Text document loaded. You can edit it below and download a revised copy.');
@@ -126,7 +123,6 @@
       setStatus('This file appears to be empty. Choose another file.', true);
       return;
     }
-
     clearPreview();
     currentFileName = file.name;
     title.textContent = file.name;
@@ -145,7 +141,7 @@
       frame.src = activeUrl;
       frame.title = 'PDF preview of ' + file.name;
       preview.append(frame);
-      setStatus('PDF preview opened. Editing PDF text is not included in this first milestone.');
+      setStatus('PDF preview opened. PDF text editing is not included in this milestone.');
     } else if (extension === 'txt' || file.type === 'text/plain') {
       const reader = new FileReader();
       reader.onload = () => showTextEditor(file, String(reader.result || ''));
