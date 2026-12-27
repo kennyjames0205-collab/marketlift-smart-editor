@@ -67,9 +67,9 @@
       return Array.from(new Set((editor.value.match(regex) || [])));
     }
     const fieldTypes = [
-      { label: 'Date', regex: /\\b(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+\\d{1,2},?\\s+\\d{4})\\b/gi },
-      { label: 'Amount', regex: /(?:₦|NGN|\\$|USD|£|€)\\s?\\d[\\d,]*(?:\\.\\d{1,2})?/gi },
-      { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\\s*[:=-]\\s*.+$/gim }
+      { label: 'Date', regex: /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi },
+      { label: 'Amount', regex: /(?:₦|NGN|\$|USD|£|€)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
+      { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\s*[:=-]\s*.+$/gim }
     ];
     fieldTypes.forEach(field => {
       const row = document.createElement('div');
@@ -157,7 +157,7 @@
       }
       try {
         const { Document, Packer, Paragraph, TextRun } = window.docx;
-        const paragraphs = editor.value.split(/\\r?\\n/).map(line =>
+        const paragraphs = editor.value.split(/\r?\n/).map(line =>
           new Paragraph({ children: [new TextRun(line || ' ')] })
         );
         const documentFile = new Document({ sections: [{ children: paragraphs }] });
