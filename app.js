@@ -234,10 +234,19 @@
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
-      const line = content.items.map(item => item.str).join(' ');
-      pages.push('--- Page ' + pageNumber + ' ---\n' + line);
+      let line = content.items.map(item => item.str).join(' ');
+      if (!line.trim()) {
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext('2d');
+        await page.render({ canvasContext: context, viewport }).promise;
+        line = await recognizeImage(canvas, 'Scanned PDF page ' + pageNumber + ' of ' + pdf.numPages);
+      }
+      pages.push('--- Page ' + pageNumber + ' ---\\n' + line);
     }
-    return pages.join('\n\n');
+    return pages.join('\\n\\n');
   }
 
   async function showFile(file) {
@@ -256,22 +265,36 @@
       activeUrl = URL.createObjectURL(file);
       const image = document.createElement('img');
       image.src = activeUrl;
-      image.alt = 'Local preview of ' + file.name;
+      image.alt = 'Original uploaded image';
       preview.replaceChildren(image);
-      setStatus('Image preview ready. Your file stays on this device.');
+      try {
+        const extracted = await recognizeImage(file, 'Reading image');
+        if (!extracted) {
+          setStatus('Image preview ready, but no readable text was detected.', true);
+          return;
+        }
+        showTextEditor(extracted, file.name, 'Text recognized from your image. Check OCR carefully; the original image is unchanged.');
+        const imagePreview = document.createElement('img');
+        imagePreview.src = activeUrl;
+        imagePreview.alt = 'Original uploaded image';
+        preview.prepend(imagePreview);
+        setStatus('Image text extracted. Check names, dates and amounts carefully before using the revised copy.');
+      } catch (error) {
+        setStatus(error.message || 'Could not read text from this image.', true);
+      }
       return;
     }
 
     if (extension === 'pdf') {
       setStatus('Reading PDF text…');
       try {
-        const text = await extractPdfText(file);
-        if (!text.replace(/--- Page \d+ ---/g, '').trim()) {
-          setStatus('No selectable text found. This may be a scanned PDF; OCR is not available yet.', true);
+        const extracted = await extractPdfText(file);
+        if (!extracted.replace(/--- Page \\d+ ---/g, '').trim()) {
+          setStatus('No readable text was found in this PDF.', true);
           return;
         }
-        showTextEditor(text, file.name, 'Extracted text only. PDF layout and the original PDF are not changed.');
-        setStatus('PDF text extracted. Edit the text below and download a revised text copy. The PDF itself is unchanged.');
+        showTextEditor(extracted, file.name, 'Text extracted from PDF pages. Check OCR carefully; original PDF layout is unchanged.');
+        setStatus('PDF text extracted. Check dates, names and amounts carefully before downloading a revised copy.');
       } catch (error) {
         setStatus(error.message || 'This PDF could not be read. Try another PDF.', true);
       }
