@@ -55,6 +55,51 @@
     editor.spellcheck = true;
     editor.value = text;
 
+    const fieldPanel = document.createElement('section');
+    fieldPanel.className = 'field-corrections';
+    const fieldTitle = document.createElement('strong');
+    fieldTitle.textContent = 'Quick corrections';
+    const fieldHint = document.createElement('small');
+    fieldHint.textContent = 'Choose a detected value or type the exact text to find, then enter the corrected value. This creates a revised copy.';
+    fieldPanel.append(fieldTitle, fieldHint);
+
+    function uniqueMatches(regex) {
+      return Array.from(new Set((editor.value.match(regex) || [])));
+    }
+    const fieldTypes = [
+      { label: 'Date', regex: /\\b(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+\\d{1,2},?\\s+\\d{4})\\b/gi },
+      { label: 'Amount', regex: /(?:₦|NGN|\\$|USD|£|€)\\s?\\d[\\d,]*(?:\\.\\d{1,2})?/gi },
+      { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\\s*[:=-]\\s*.+$/gim }
+    ];
+    fieldTypes.forEach(field => {
+      const row = document.createElement('div');
+      row.className = 'field-row';
+      const label = document.createElement('label');
+      label.textContent = field.label;
+      const current = document.createElement('input');
+      current.type = 'text';
+      current.placeholder = 'Existing ' + field.label.toLowerCase() + ' (or type it)';
+      current.setAttribute('aria-label', 'Existing ' + field.label);
+      const matches = uniqueMatches(field.regex);
+      if (matches.length) current.value = matches[0];
+      const next = document.createElement('input');
+      next.type = 'text';
+      next.placeholder = 'Corrected ' + field.label.toLowerCase();
+      next.setAttribute('aria-label', 'Corrected ' + field.label);
+      const apply = makeButton('Apply', 'secondary-button', () => {
+        if (!current.value) return setStatus('Enter the existing ' + field.label.toLowerCase() + ' first.', true);
+        if (!next.value) return setStatus('Enter the corrected ' + field.label.toLowerCase() + ' first.', true);
+        if (!editor.value.includes(current.value)) return setStatus('That exact existing value was not found. Check the text and try again.', true);
+        editor.value = editor.value.split(current.value).join(next.value);
+        updateCount();
+        current.value = next.value;
+        next.value = '';
+        setStatus(field.label + ' corrected in the editable copy. The source file remains unchanged.');
+      });
+      row.append(label, current, next, apply);
+      fieldPanel.append(row);
+    });
+
     const count = document.createElement('small');
     count.className = 'text-count';
     function updateCount() {
@@ -162,7 +207,7 @@
       }
     });
     actions.append(reset, download, downloadDocx, downloadPdf);
-    wrap.append(heading, count, editor, tools, actions);
+    wrap.append(heading, fieldPanel, count, editor, tools, actions);
     preview.replaceChildren(wrap);
     setStatus('Text is ready. Edit it below, then download your revised text copy.');
   }
