@@ -77,8 +77,8 @@
       const command = instructionInput.value.trim();
       const match = command.match(/^(?:please\s+)?(?:replace|change)\s+(.+?)\s+(with|to)\s+(.+?)\.?$/i);
       if (!match) return setStatus('Use this format: replace OLD TEXT with NEW TEXT.', true);
-      const oldText = match[1].trim().replace(/^["â']|["â']$/g, '');
-      const newText = match[3].trim().replace(/^["â']|["â']$/g, '');
+      const oldText = match[1].trim().replace(/^["Ã¢ÂÂ']|["Ã¢ÂÂ']$/g, '');
+      const newText = match[3].trim().replace(/^["Ã¢ÂÂ']|["Ã¢ÂÂ']$/g, '');
       if (!oldText || !newText) return setStatus('Enter both the existing text and the corrected text.', true);
       if (!editor.value.includes(oldText)) return setStatus('I could not find "' + oldText + '" in the editable text. Check the spelling and try again.', true);
       const occurrences = editor.value.split(oldText).length - 1;
@@ -101,7 +101,7 @@
     }
     const fieldTypes = [
       { label: 'Date', regex: /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi },
-      { label: 'Amount', regex: /(?:Ã¢ÂÂ¦|NGN|\$|USD|ÃÂ£|Ã¢ÂÂ¬)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
+      { label: 'Amount', regex: /(?:ÃÂ¢ÃÂÃÂ¦|NGN|\$|USD|ÃÂÃÂ£|ÃÂ¢ÃÂÃÂ¬)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
       { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\s*[:=-]\s*.+$/gim }
     ];
     fieldTypes.forEach(field => {
@@ -137,7 +137,7 @@
     count.className = 'text-count';
     function updateCount() {
       const words = editor.value.trim() ? editor.value.trim().split(/\s+/).length : 0;
-      count.textContent = words + ' words ÃÂ· ' + editor.value.length + ' characters';
+      count.textContent = words + ' words ÃÂÃÂ· ' + editor.value.length + ' characters';
     }
     editor.addEventListener('input', updateCount);
     updateCount();
@@ -271,15 +271,25 @@
 
   async function recognizeImage(source, progressLabel) {
     const ocr = await loadOcrEngine();
-    setStatus(progressLabel + ' Ã¢ÂÂ reading text from image. This can take a little timeÃ¢ÂÂ¦');
+    setStatus(progressLabel + ' ÃÂ¢ÃÂÃÂ reading text from image. This can take a little timeÃÂ¢ÃÂÃÂ¦');
     const result = await ocr.recognize(source, 'eng', {
       logger: message => {
         if (message.status === 'recognizing text' && typeof message.progress === 'number') {
-          setStatus(progressLabel + ' Ã¢ÂÂ OCR ' + Math.round(message.progress * 100) + '%');
+          setStatus(progressLabel + ' ÃÂ¢ÃÂÃÂ OCR ' + Math.round(message.progress * 100) + '%');
         }
       }
     });
     return (result.data && result.data.text || '').trim();
+  }
+
+  function showManualImageEditor(file, note) {
+    showTextEditor('', file.name, note);
+    if (activeUrl) {
+      const imagePreview = document.createElement('img');
+      imagePreview.src = activeUrl;
+      imagePreview.alt = 'Original uploaded image for reference';
+      preview.prepend(imagePreview);
+    }
   }
 
   async function extractPdfText(file) {
@@ -315,7 +325,7 @@
 
     clearPreview();
     title.textContent = file.name;
-    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB ÃÂ· ' + extension.toUpperCase();
+    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB ÃÂÃÂ· ' + extension.toUpperCase();
     panel.hidden = false;
 
     if (extension === 'png' || extension === 'jpg' || extension === 'jpeg') {
@@ -327,7 +337,8 @@
       try {
         const extracted = await recognizeImage(file, 'Reading image');
         if (!extracted) {
-          setStatus('Image preview ready, but no readable text was detected.', true);
+          showManualImageEditor(file, 'MarketLift could not detect the words automatically. You can still type or paste the text below.');
+          setStatus('The picture uploaded, but automatic reading did not work. You can type the text in the editing box below.', true);
           return;
         }
         showTextEditor(extracted, file.name, 'Text recognized from your image. Check OCR carefully; the original image is unchanged.');
@@ -337,13 +348,15 @@
         preview.prepend(imagePreview);
         setStatus('Image text extracted. Check names, dates and amounts carefully before using the revised copy.');
       } catch (error) {
-        setStatus(error.message || 'Could not read text from this image.', true);
+        console.error('MarketLift image OCR failed:', error);
+        showManualImageEditor(file, 'Automatic reading did not work. Type or paste the receipt text into the editable box below. The original picture is still shown for reference.');
+        setStatus('Your picture is uploaded, but automatic reading failed. You can still enter the text manually below.', true);
       }
       return;
     }
 
     if (extension === 'pdf') {
-      setStatus('Reading PDF textÃ¢ÂÂ¦');
+      setStatus('Reading PDF textÃÂ¢ÃÂÃÂ¦');
       try {
         const extracted = await extractPdfText(file);
         if (!extracted.replace(/--- Page \\d+ ---/g, '').trim()) {
