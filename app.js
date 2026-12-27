@@ -218,7 +218,6 @@
           try {
             setStatus(progressLabel + ' — starting text recognition engine…');
             const workerPromise = ocr.createWorker('eng', 1, {
-              ...config,
               logger: message => {
                 if (message.status === 'recognizing text' && typeof message.progress === 'number') {
                   setStatus(progressLabel + ' — reading text ' + Math.round(message.progress * 100) + '%');
@@ -228,7 +227,7 @@
                   setStatus(progressLabel + ' — starting text reader…');
                 }
               }
-            });
+            }, config);
             return await Promise.race([workerPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('OCR engine startup timed out while downloading its recognition files.')), 60000))]);
           } catch (error) {
             lastError = error;
