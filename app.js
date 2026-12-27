@@ -75,10 +75,10 @@
     instructionInput.style.font = 'inherit';
     const applyInstruction = makeButton('Apply instruction', 'primary-button', () => {
       const command = instructionInput.value.trim();
-      const match = command.match(/^(?:please\\s+)?(?:replace|change)\\s+(.+?)\\s+(with|to)\\s+(.+?)\\.?$/i);
+      const match = command.match(/^(?:please\s+)?(?:replace|change)\s+(.+?)\s+(with|to)\s+(.+?)\.?$/i);
       if (!match) return setStatus('Use this format: replace OLD TEXT with NEW TEXT.', true);
-      const oldText = match[1].trim().replace(/^["“']|["”']$/g, '');
-      const newText = match[3].trim().replace(/^["“']|["”']$/g, '');
+      const oldText = match[1].trim().replace(/^["â']|["â']$/g, '');
+      const newText = match[3].trim().replace(/^["â']|["â']$/g, '');
       if (!oldText || !newText) return setStatus('Enter both the existing text and the corrected text.', true);
       if (!editor.value.includes(oldText)) return setStatus('I could not find "' + oldText + '" in the editable text. Check the spelling and try again.', true);
       const occurrences = editor.value.split(oldText).length - 1;
@@ -101,7 +101,7 @@
     }
     const fieldTypes = [
       { label: 'Date', regex: /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi },
-      { label: 'Amount', regex: /(?:â¦|NGN|\$|USD|Â£|â¬)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
+      { label: 'Amount', regex: /(?:Ã¢ÂÂ¦|NGN|\$|USD|ÃÂ£|Ã¢ÂÂ¬)\s?\d[\d,]*(?:\.\d{1,2})?/gi },
       { label: 'Recipient', regex: /^(?:recipient|payee|customer|received by|paid to|beneficiary)\s*[:=-]\s*.+$/gim }
     ];
     fieldTypes.forEach(field => {
@@ -137,7 +137,7 @@
     count.className = 'text-count';
     function updateCount() {
       const words = editor.value.trim() ? editor.value.trim().split(/\s+/).length : 0;
-      count.textContent = words + ' words Â· ' + editor.value.length + ' characters';
+      count.textContent = words + ' words ÃÂ· ' + editor.value.length + ' characters';
     }
     editor.addEventListener('input', updateCount);
     updateCount();
@@ -271,11 +271,11 @@
 
   async function recognizeImage(source, progressLabel) {
     const ocr = await loadOcrEngine();
-    setStatus(progressLabel + ' â reading text from image. This can take a little timeâ¦');
+    setStatus(progressLabel + ' Ã¢ÂÂ reading text from image. This can take a little timeÃ¢ÂÂ¦');
     const result = await ocr.recognize(source, 'eng', {
       logger: message => {
         if (message.status === 'recognizing text' && typeof message.progress === 'number') {
-          setStatus(progressLabel + ' â OCR ' + Math.round(message.progress * 100) + '%');
+          setStatus(progressLabel + ' Ã¢ÂÂ OCR ' + Math.round(message.progress * 100) + '%');
         }
       }
     });
@@ -315,7 +315,7 @@
 
     clearPreview();
     title.textContent = file.name;
-    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB Â· ' + extension.toUpperCase();
+    details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB ÃÂ· ' + extension.toUpperCase();
     panel.hidden = false;
 
     if (extension === 'png' || extension === 'jpg' || extension === 'jpeg') {
@@ -343,7 +343,7 @@
     }
 
     if (extension === 'pdf') {
-      setStatus('Reading PDF textâ¦');
+      setStatus('Reading PDF textÃ¢ÂÂ¦');
       try {
         const extracted = await extractPdfText(file);
         if (!extracted.replace(/--- Page \\d+ ---/g, '').trim()) {
