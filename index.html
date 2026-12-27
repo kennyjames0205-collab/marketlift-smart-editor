@@ -16,62 +16,41 @@
     </a>
     <span class="stage-label">EARLY PREVIEW</span>
   </header>
-
   <main id="top" class="page-shell">
     <section class="intro">
       <p class="eyebrow">DOCUMENT WORKSPACE</p>
       <h1>Make your documents<br><span>work better.</span></h1>
-      <p class="intro-copy">Upload a document or image to begin. This first prototype checks your file and displays a local preview on your device.</p>
+      <p class="intro-copy">Choose a Word document or text file to extract and edit its text, or preview a PDF or image. Files stay in this browser; they are not uploaded to a server.</p>
     </section>
-
     <section class="workspace" aria-labelledby="upload-title">
       <div class="section-heading">
-        <div>
-          <p class="eyebrow">STEP 01</p>
-          <h2 id="upload-title">Choose a file</h2>
-        </div>
+        <div><p class="eyebrow">STEP 01</p><h2 id="upload-title">Choose a file</h2></div>
         <span class="step-count">01 / 04</span>
       </div>
-
       <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
-        <span class="upload-icon" aria-hidden="true">↑</span>
-        <strong>Tap to upload a document</strong>
+        <span class="upload-icon" aria-hidden="true">⇧</span>
+        <strong>Tap to choose a document</strong>
         <span>or drag and drop a file here</span>
-        <small>PDF, PNG, JPG, JPEG, DOCX or TXT · up to 15 MB</small>
+        <small>DOCX, TXT, PDF, PNG, JPG or JPEG · up to 15 MB</small>
         <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt,application/pdf,image/png,image/jpeg,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
       </label>
-
-      <p id="status" class="status" role="status" aria-live="polite">Your file stays in this browser preview; it is not uploaded to a server.</p>
-
+      <p id="status" class="status" role="status" aria-live="polite">Your file stays in this browser; it is not uploaded to a server.</p>
       <section id="file-panel" class="file-panel" hidden aria-labelledby="file-title">
         <div class="file-heading">
           <div class="file-symbol" aria-hidden="true">▤</div>
-          <div class="file-meta">
-            <strong id="file-title">Selected file</strong>
-            <span id="file-details"></span>
-          </div>
+          <div class="file-meta"><strong id="file-title">Selected file</strong><span id="file-details"></span></div>
           <button id="remove-file" class="text-button" type="button">Remove</button>
         </div>
-        <div id="preview" class="preview" aria-label="Document preview">
-          <p class="preview-placeholder">Your preview will appear here.</p>
-        </div>
+        <div id="preview" class="preview" aria-label="Document preview"><p class="preview-placeholder">Your preview will appear here.</p></div>
       </section>
     </section>
-
     <section class="next-card">
       <div class="next-icon" aria-hidden="true">✦</div>
-      <div>
-        <p class="eyebrow">COMING NEXT</p>
-        <h2>Text recognition and editing</h2>
-        <p>OCR, manual text selection, assisted editing, comparison and export will be added in later development stages.</p>
-      </div>
+      <div><p class="eyebrow">COMING NEXT</p><h2>More document formats</h2><p>PDF text editing, layout-preserving Word export, OCR for scanned pages and advanced document editing are still under development.</p></div>
     </section>
-
-    <footer class="footer">
-      <span>MarketLift Studio</span>
-      <span>Project Three · Prototype 0.1</span>
-    </footer>
+    <footer class="footer"><span>MarketLift Studio</span><span>Project Three · Prototype 0.2</span></footer>
   </main>
+  <script src="https://unpkg.com/mammoth@1.9.0/mammoth.browser.min.js"></script>
   <script src="app.js" defer></script>
 </body>
 </html>
