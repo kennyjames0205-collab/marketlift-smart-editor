@@ -199,12 +199,12 @@
         const configs = [
           {
             workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0',
+            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0/tesseract-core.wasm.js',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0'
           },
           {
             workerPath: 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js',
-            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0',
+            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0/tesseract-core.wasm.js',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0'
           }
         ];
@@ -232,7 +232,7 @@
       });
     }
     setStatus(progressLabel + ' — reading text from image. This can take a little time…');
-    const worker = await ocrWorkerPromise;
+    const worker = await Promise.race([ocrWorkerPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('OCR engine initialization timed out while loading its language files.')), 45000))]);
     const result = await worker.recognize(source);
     return returnLayout ? result : (result.data && result.data.text || '').trim();
   }
