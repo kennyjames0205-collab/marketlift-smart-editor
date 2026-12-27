@@ -43,9 +43,9 @@
     heading.className = 'editor-heading';
     const headingText = document.createElement('div');
     const strong = document.createElement('strong');
-    strong.textContent = 'Edit extracted text';
+    strong.textContent = 'DOCUMENT TEXT — this is what gets downloaded';
     const hint = document.createElement('small');
-    hint.textContent = note || 'This is an editable text copy. The source file is not changed.';
+    hint.textContent = note || 'Only the actual document words belong here. Anything typed in this box becomes part of your downloaded copy — do not type instructions here.';
     headingText.append(strong, hint);
     heading.append(headingText);
 
@@ -60,7 +60,7 @@
     const instructionTitle = document.createElement('strong');
     instructionTitle.textContent = 'Tell MarketLift what to correct';
     const instructionHint = document.createElement('small');
-    instructionHint.textContent = 'For now, use a simple instruction: replace OLD TEXT with NEW TEXT, or change OLD TEXT to NEW TEXT. The exact old text must appear in the editable copy.';
+    instructionHint.textContent = 'INSTRUCTIONS GO HERE — not in the document box below. Example: replace JOHN with JAMES. Only supported text corrections are applied to the document.';
     const instructionInput = document.createElement('textarea');
     instructionInput.setAttribute('aria-label', 'Describe the text correction');
     instructionInput.placeholder = 'Example: replace JOHN with JAMES';
@@ -75,6 +75,7 @@
     instructionInput.style.font = 'inherit';
     const applyInstruction = makeButton('Apply instruction', 'primary-button', () => {
       const command = instructionInput.value.trim();
+      if (/\\b(amount|total|payment|paid|balance|transaction)\\b/i.test(command)) return setStatus('This editor cannot change financial transaction details on a receipt. Keep the original receipt unchanged and create a separate, clearly labelled correction note instead.', true);
       const match = command.match(/^(?:please\s+)?(?:replace|change)\s+(.+?)\s+(with|to)\s+(.+?)\.?$/i);
       if (!match) return setStatus('Use this format: replace OLD TEXT with NEW TEXT.', true);
       const oldText = match[1].trim().replace(/^["Ã¢ÂÂ']|["Ã¢ÂÂ']$/g, '');
