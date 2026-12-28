@@ -27,13 +27,14 @@
         <div><p class="eyebrow">STEP 01</p><h2 id="upload-title">Choose a file</h2></div>
         <span class="step-count">01 / 04</span>
       </div>
-      <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
+      <div class="dropzone" id="dropzone">
         <span class="upload-icon" aria-hidden="true">⇧</span>
-        <strong>Tap to choose a document</strong>
-        <span>or drag and drop a file here</span>
+        <strong>Choose a document</strong>
+        <span>Tap the button below to browse your files</span>
         <small>DOCX, TXT, PDF, PNG, JPG or JPEG · up to 15 MB</small>
-        <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt,application/pdf,image/png,image/jpeg,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-      </label>
+        <button id="choose-file-button" class="primary-button" type="button">Browse files</button>
+        <input id="file-input" class="file-picker-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt,application/pdf,image/png,image/jpeg,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Choose a document">
+      </div>
       <p id="status" class="status" role="status" aria-live="polite">Your file stays in this browser; it is not uploaded to a server.</p>
       <section id="file-panel" class="file-panel" hidden aria-labelledby="file-title">
         <div class="file-heading">
@@ -54,7 +55,7 @@
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="app.js?v=20261228-ocr-cache-and-amount-fix" defer></script>
+  <script src="app.js?v=20261228-android-upload-picker-fix" defer></script>
 </body>
 </html>
 
