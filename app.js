@@ -183,7 +183,7 @@
             script.src = url;
             script.async = true;
             script.onload = resolve;
-            script.onerror = () => reject(new Error('OCR library could not load from this source.'));
+            script.onerror = () => { script.remove(); reject(new Error('OCR library could not load from this source.')); };
             document.head.appendChild(script);
           }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('OCR library download timed out.')), 12000))
@@ -217,8 +217,7 @@
         for (const config of configs) {
           try {
             setStatus(progressLabel + ' — starting text recognition engine…');
-            const workerPromise = ocr.createWorker('eng', 1, {
-              ...config,
+            const workerPromise = ocr.createWorker('eng', 1, config, {
               logger: message => {
                 if (message.status === 'recognizing text' && typeof message.progress === 'number') {
                   setStatus(progressLabel + ' — reading text ' + Math.round(message.progress * 100) + '%');
@@ -838,7 +837,11 @@
     }
   }
 
-  input.addEventListener('change', () => showFile(input.files && input.files[0]));
+  input.addEventListener('change', () => {
+    const selectedFile = input.files && input.files[0];
+    if (selectedFile) showFile(selectedFile);
+    input.value = '';
+  });
   removeButton.addEventListener('click', () => {
     clearPreview();
     setStatus('File removed. Choose another document when ready.');
