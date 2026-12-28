@@ -803,7 +803,17 @@
         ctx.textBaseline = 'alphabetic';
         ctx.fillText(state.edits.get(index), box.x0, box.y1 - 1);
       });
-      if (state.isPaymentProof && (state.edits.size || state.lineEdits.size)) {
+      state.symbols.forEach((symbol, index) => {
+        if (!state.symbolEdits.has(index) || !symbol.bbox) return;
+        const box = symbol.bbox;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x0, box.y0, Math.max(1, box.x1 - box.x0), Math.max(1, box.y1 - box.y0));
+        ctx.fillStyle = '#111';
+        ctx.font = Math.max(10, box.y1 - box.y0) + 'px Arial';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(state.symbolEdits.get(index), box.x0, box.y1 - 1);
+      });
+      if (state.isPaymentProof && (state.edits.size || state.lineEdits.size || state.symbolEdits.size)) {
         const band = Math.max(40, Math.round(canvas.width * 0.06));
         ctx.fillStyle = 'rgba(145,20,20,.94)';
         ctx.fillRect(0, canvas.height - band, canvas.width, band);
@@ -827,9 +837,10 @@
       const ocrResult = await recognizeImage(canvas, 'PDF page ' + number + ' of ' + pdfDocument.numPages, true);
       const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
       const lines = ocrResult && ocrResult.data && ocrResult.data.lines || [];
+      const symbols = ocrResult && ocrResult.data && ocrResult.data.symbols || [];
       const text = String(ocrResult && ocrResult.data && ocrResult.data.text || '');
       return pages[number - 1] = {
-        canvas, words, lines, edits: new Map(), lineEdits: new Map(),
+        canvas, words, lines, symbols, edits: new Map(), lineEdits: new Map(), symbolEdits: new Map(),
         isPaymentProof: isPaymentProofText(text)
       };
     }
@@ -870,6 +881,15 @@
           mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
           layer.append(mark);
         });
+        state.symbolEdits.forEach((value, index) => {
+          const symbol = state.symbols[index];
+          if (!symbol || !symbol.bbox) return;
+          const box = symbol.bbox;
+          const mark = document.createElement('div');
+          mark.textContent = value;
+          mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(8,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(10,(box.y1-box.y0)*sy) + 'px;background:#fff;color:#111;font-size:' + Math.max(9,(box.y1-box.y0)*sy) + 'px;line-height:1;pointer-events:none;z-index:4;';
+          layer.append(mark);
+        });
         layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:manipulation;cursor:text;background:transparent;';
         layer.onclick = event => {
           if (!pageImage.naturalWidth || !pageImage.naturalHeight) return;
@@ -877,6 +897,18 @@
           if (!rect.width || !rect.height) return;
           const x = (event.clientX-rect.left)*pageImage.naturalWidth/rect.width;
           const y = (event.clientY-rect.top)*pageImage.naturalHeight/rect.height;
+          if (!state.isPaymentProof) {
+            const symbol = state.symbols.filter(item => item && item.bbox && x >= item.bbox.x0 - 3 && x <= item.bbox.x1 + 3 && y >= item.bbox.y0 - 5 && y <= item.bbox.y1 + 5).sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
+            if (symbol) {
+              const index = state.symbols.indexOf(symbol);
+              const replacement = prompt('Edit this character or symbol:', state.symbolEdits.get(index) || symbol.text);
+              if (replacement === null) return;
+              if (!replacement.trim()) return setStatus('Enter the replacement character first.', true);
+              state.symbolEdits.set(index, replacement);
+              showPage(number);
+              return;
+            }
+          }
           const amountLine = findAmountLine(state.lines, x, y);
           if (amountLine) {
             const index = state.lines.indexOf(amountLine);
@@ -1043,6 +1075,7 @@
     title.textContent = file.name;
     details.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB · ' + extension.toUpperCase();
     panel.hidden = false;
+    setStatus('File selected: ' + file.name + '. Opening it in the editor…');
 
     if (extension === 'png' || extension === 'jpg' || extension === 'jpeg') {
       activeUrl = URL.createObjectURL(file);
@@ -1104,26 +1137,28 @@
 
   const chooseFileButton = document.getElementById('choose-file-button');
   let fileSelectionBusy = false;
+  async function processSelectedFile(selectedFile) {
+    if (!selectedFile || fileSelectionBusy) return;
+    fileSelectionBusy = true;
+    chooseFileButton.disabled = true;
+    setStatus('File selected: ' + selectedFile.name + '. Opening it now…');
+    try { await showFile(selectedFile); }
+    catch (error) { setStatus('The selected document could not be opened: ' + (error.message || 'please choose it again.'), true); }
+    finally {
+      input.value = '';
+      chooseFileButton.disabled = false;
+      fileSelectionBusy = false;
+    }
+  }
   chooseFileButton.addEventListener('click', () => {
     if (fileSelectionBusy) return;
     setStatus('Choose a document from your phone.');
     input.click();
   });
-  input.addEventListener('change', async () => {
+  input.addEventListener('change', () => {
     const selectedFile = input.files && input.files[0];
-    if (!selectedFile || fileSelectionBusy) return;
-    fileSelectionBusy = true;
-    input.disabled = true;
-    chooseFileButton.disabled = true;
-    setStatus('Document selected: ' + selectedFile.name + '. Opening it now…');
-    try { await showFile(selectedFile); }
-    catch (error) { setStatus('The selected document could not be opened: ' + (error.message || 'please choose it again.'), true); }
-    finally {
-      input.value = '';
-      input.disabled = false;
-      chooseFileButton.disabled = false;
-      fileSelectionBusy = false;
-    }
+    input.value = '';
+    void processSelectedFile(selectedFile);
   });
   removeButton.addEventListener('click', () => {
     clearPreview();
@@ -1146,7 +1181,7 @@
   }));
   dropzone.addEventListener('drop', event => {
     const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-    showFile(file);
+    void processSelectedFile(file);
   });
   window.addEventListener('beforeunload', () => {
     if (activeUrl) URL.revokeObjectURL(activeUrl);
