@@ -275,7 +275,7 @@
     return (words || []).filter(word => {
       if (!word || !word.bbox) return false;
       const token = String(word.text || '').trim();
-      if (!/^(?:₦|NGN|N)?[\d,]+(?:\.\d{1,2})?(?:₦)?$/i.test(token)) return false;
+      if (!/^(?:(?:₦|NGN|NAIRA)|(?:₦|NGN|N)?[\d,]+(?:\.\d{1,2})?(?:₦)?)$/i.test(token)) return false;
       const box = word.bbox;
       const centerX = (box.x0 + box.x1) / 2;
       const centerY = (box.y0 + box.y1) / 2;
@@ -333,6 +333,51 @@
     stage.append(img, layer);
     const edits = new Map();
     const lineEdits = new Map();
+    const editPanel = document.createElement('div');
+    editPanel.className = 'inline-edit-panel';
+    editPanel.hidden = true;
+    editPanel.style.cssText = 'display:none;margin-top:12px;padding:12px;border:1px solid #9aaec4;border-radius:10px;background:#fff;';
+    const editLabel = document.createElement('label');
+    editLabel.textContent = 'Edit selected text';
+    editLabel.style.cssText = 'display:block;font-weight:700;margin-bottom:6px;color:#172b4d;';
+    const editInput = document.createElement('input');
+    editInput.type = 'text';
+    editInput.autocomplete = 'off';
+    editInput.setAttribute('aria-label', 'Replacement text');
+    editInput.style.cssText = 'display:block;width:100%;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid #9aaec4;border-radius:8px;font-size:16px;color:#172b4d;background:#fff;';
+    const editActions = document.createElement('div');
+    editActions.style.cssText = 'display:flex;gap:8px;margin-top:9px;flex-wrap:wrap;';
+    const saveEdit = makeButton('Save change', 'primary-button', () => {
+      const value = editInput.value.trim();
+      if (!value) return setStatus('Enter the replacement text first.', true);
+      if (typeof pendingSave === 'function') pendingSave(value);
+      pendingSave = null;
+      editPanel.hidden = true;
+      editPanel.style.display = 'none';
+      setStatus('Change applied to the preview. The original upload remains unchanged.');
+    });
+    const cancelEdit = makeButton('Cancel', 'secondary-button', () => {
+      pendingSave = null;
+      editPanel.hidden = true;
+      editPanel.style.display = 'none';
+    });
+    editActions.append(saveEdit, cancelEdit);
+    editPanel.append(editLabel, editInput, editActions);
+    let pendingSave = null;
+    function openInlineEditor(label, currentValue, save) {
+      editLabel.textContent = label;
+      editInput.value = currentValue;
+      pendingSave = save;
+      editPanel.hidden = false;
+      editPanel.style.display = 'block';
+      editInput.focus();
+      editInput.select();
+      editPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    editInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); saveEdit.click(); }
+      if (event.key === 'Escape') cancelEdit.click();
+    });
     const ocrText = String(ocrResult.data.text || '').toLowerCase();
     const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
     function renderWords() {
@@ -363,65 +408,57 @@
       const dy = y < box.y0 ? box.y0-y : (y > box.y1 ? y-box.y1 : 0);
       return Math.hypot(dx,dy);
     }
-    layer.addEventListener('pointerup', event => {
+    layer.addEventListener('click', event => {
       if (!img.naturalWidth || !img.naturalHeight) return;
       const rect = img.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const x = (event.clientX-rect.left) * img.naturalWidth/rect.width;
-      const y = (event.clientY-rect.top) * img.naturalHeight/rect.height;
+      const x = (event.clientX - rect.left) * img.naturalWidth / rect.width;
+      const y = (event.clientY - rect.top) * img.naturalHeight / rect.height;
       const amountWord = findAmountWord(words, lines, x, y);
       if (amountWord) {
         const index = words.indexOf(amountWord);
-        const next = prompt('Edit this amount:', edits.get(index) || amountWord.text);
-        if (next === null) return;
-        if (!next.trim()) return setStatus('Enter the replacement amount first.', true);
-        edits.set(index, next.trim());
-        renderWords();
-        setStatus('Amount updated in the preview. The original upload remains unchanged.');
+        openInlineEditor('Edit this amount or currency symbol', edits.get(index) || amountWord.text, value => {
+          edits.set(index, value);
+          renderWords();
+        });
         return;
       }
       const amountLine = findAmountLine(lines, x, y);
       if (amountLine) {
         const index = lines.indexOf(amountLine);
-        const next = prompt('Edit this amount line:', lineEdits.get(index) || amountLine.text);
-        if (next === null) return;
-        if (!next.trim()) return setStatus('Enter the replacement text first.', true);
-        lineEdits.set(index, next.trim());
-        renderWords();
-        setStatus('Amount line updated in the preview. The original upload remains unchanged.');
+        openInlineEditor('Edit this amount line', lineEdits.get(index) || amountLine.text, value => {
+          lineEdits.set(index, value);
+          renderWords();
+        });
         return;
       }
-      const containingWords = words.filter(item => item.bbox && x >= item.bbox.x0-3 && x <= item.bbox.x1+3 && y >= item.bbox.y0-5 && y <= item.bbox.y1+5);
-      const word = containingWords.sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
+      const containingWords = words.filter(item => item.bbox && x >= item.bbox.x0 - 8 && x <= item.bbox.x1 + 8 && y >= item.bbox.y0 - 10 && y <= item.bbox.y1 + 10);
+      const word = containingWords.sort((a, b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
       if (word) {
         const index = words.indexOf(word);
-        const next = prompt('Edit this word:', edits.get(index) || word.text);
-        if (next === null) return;
-        if (!next.trim()) return setStatus('Enter the replacement text first.', true);
-        edits.set(index, next.trim());
-        renderWords();
-        setStatus('Word updated in the preview. The original upload remains unchanged.');
+        openInlineEditor('Edit selected word', edits.get(index) || word.text, value => {
+          edits.set(index, value);
+          renderWords();
+        });
         return;
       }
-      const containingLines = lines.filter(item => item.bbox && x >= item.bbox.x0-8 && x <= item.bbox.x1+8 && y >= item.bbox.y0-12 && y <= item.bbox.y1+12);
+      const containingLines = lines.filter(item => item.bbox && x >= item.bbox.x0 - 8 && x <= item.bbox.x1 + 8 && y >= item.bbox.y0 - 12 && y <= item.bbox.y1 + 12);
       let line = containingLines[0];
       if (!line) {
         let best = Infinity;
         lines.forEach(item => {
           if (!item.bbox) return;
-          const distance = boxDistance(item.bbox,x,y);
+          const distance = boxDistance(item.bbox, x, y);
           if (distance < best) { best = distance; line = item; }
         });
-        if (best > Math.max(70,img.naturalWidth*.06)) line = null;
+        if (best > Math.max(70, img.naturalWidth * .06)) line = null;
       }
       if (!line) return setStatus('No detected text close to that spot. Try tapping directly on the text.', true);
       const index = lines.indexOf(line);
-      const next = prompt('Edit this complete line:', lineEdits.get(index) || line.text);
-      if (next === null) return;
-      if (!next.trim()) return setStatus('Enter the replacement text first.', true);
-      lineEdits.set(index,next.trim());
-      renderWords();
-      setStatus('Complete line updated in the preview. The original upload remains unchanged.');
+      openInlineEditor('Edit this complete line', lineEdits.get(index) || line.text, value => {
+        lineEdits.set(index, value);
+        renderWords();
+      });
     });
     img.addEventListener('load', renderWords);
     if (img.complete && img.naturalWidth) renderWords();
@@ -471,9 +508,9 @@
         setStatus('Edited copy downloaded. The original file was not changed.');
       }, 'image/png');
     });
-    wrap.append(heading, stage, download);
+    wrap.append(heading, stage, editPanel, download);
     preview.replaceChildren(wrap);
-    setStatus('Tap any detected word on the document to edit it.');
+    setStatus('Tap an amount, currency symbol or other detected word. An editor will open below the document.');
   }
 
   function showManualImageEditor(file, note) {
