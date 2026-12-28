@@ -246,6 +246,25 @@
     return returnLayout ? result : (result.data && result.data.text || '').trim();
   }
 
+  function isAmountLineText(value) {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    if (/(?:₦|NGN|NAIRA)/i.test(text)) return true;
+    return /^[₦\s]*[\d,]+(?:\.\d{1,2})?[\s₦]*$/i.test(text);
+  }
+
+  function findAmountLine(lines, x, y) {
+    return (lines || []).filter(line => {
+      if (!line || !line.bbox || !isAmountLineText(line.text)) return false;
+      const box = line.bbox;
+      return x >= box.x0 - 12 && x <= box.x1 + 12 && y >= box.y0 - 16 && y <= box.y1 + 16;
+    }).sort((a, b) => {
+      const aa = (a.bbox.x1 - a.bbox.x0) * (a.bbox.y1 - a.bbox.y0);
+      const ba = (b.bbox.x1 - b.bbox.x0) * (b.bbox.y1 - b.bbox.y0);
+      return aa - ba;
+    })[0] || null;
+  }
+
   function showDirectImageEditor(file, ocrResult) {
     const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
     const lines = ocrResult && ocrResult.data && ocrResult.data.lines || [];
@@ -309,6 +328,17 @@
       if (!rect.width || !rect.height) return;
       const x = (event.clientX-rect.left) * img.naturalWidth/rect.width;
       const y = (event.clientY-rect.top) * img.naturalHeight/rect.height;
+      const amountLine = findAmountLine(lines, x, y);
+      if (amountLine) {
+        const index = lines.indexOf(amountLine);
+        const next = prompt('Edit this amount line:', lineEdits.get(index) || amountLine.text);
+        if (next === null) return;
+        if (!next.trim()) return setStatus('Enter the replacement text first.', true);
+        lineEdits.set(index, next.trim());
+        renderWords();
+        setStatus('Amount line updated in the preview. The original upload remains unchanged.');
+        return;
+      }
       const containingWords = words.filter(item => item.bbox && x >= item.bbox.x0-3 && x <= item.bbox.x1+3 && y >= item.bbox.y0-5 && y <= item.bbox.y1+5);
       const word = containingWords.sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
       if (word) {
@@ -583,6 +613,16 @@
           if (!rect.width || !rect.height) return;
           const x = (event.clientX-rect.left)*pageImage.naturalWidth/rect.width;
           const y = (event.clientY-rect.top)*pageImage.naturalHeight/rect.height;
+          const amountLine = findAmountLine(state.lines, x, y);
+          if (amountLine) {
+            const index = state.lines.indexOf(amountLine);
+            const replacement = prompt('Edit this amount line:', state.lineEdits.get(index) || amountLine.text);
+            if (replacement === null) return;
+            if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
+            state.lineEdits.set(index, replacement.trim());
+            showPage(number);
+            return;
+          }
           const word = state.words.filter(item => item.bbox && x >= item.bbox.x0-3 && x <= item.bbox.x1+3 && y >= item.bbox.y0-5 && y <= item.bbox.y1+5).sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
           if (word) {
             const index = state.words.indexOf(word);
