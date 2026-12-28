@@ -516,7 +516,7 @@
         const box = word.bbox;
         const mark = document.createElement('div');
         mark.textContent = value;
-        mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
+        mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0 2px;box-sizing:border-box;display:flex;align-items:center;overflow:visible;white-space:nowrap;background:rgba(255,255,255,.98);color:#111;font-size:' + Math.max(10,(box.y1-box.y0)*sy*.88) + 'px;line-height:1;pointer-events:none;z-index:3;';
         layer.append(mark);
       });
       symbolEdits.forEach((value, index) => {
@@ -617,8 +617,9 @@
         ctx.fillStyle = '#fff';
         ctx.fillRect(box.x0, box.y0, box.x1-box.x0, box.y1-box.y0);
         ctx.fillStyle = '#111';
-        ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
-        ctx.fillText(edits.get(index), box.x0, box.y1-1);
+        ctx.font = Math.max(10, (box.y1-box.y0)*.88) + 'px Arial';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(edits.get(index), box.x0, (box.y0+box.y1)/2);
       });
       symbols.forEach((symbol, index) => {
         if (!symbolEdits.has(index) || !symbol.bbox) return;
@@ -878,7 +879,7 @@
           const box = word.bbox;
           const mark = document.createElement('div');
           mark.textContent = value;
-          mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
+          mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0 2px;box-sizing:border-box;display:flex;align-items:center;overflow:visible;white-space:nowrap;background:rgba(255,255,255,.98);color:#111;font-size:' + Math.max(10,(box.y1-box.y0)*sy*.88) + 'px;line-height:1;pointer-events:none;z-index:3;';
           layer.append(mark);
         });
         state.symbolEdits.forEach((value, index) => {
