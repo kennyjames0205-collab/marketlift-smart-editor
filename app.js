@@ -398,37 +398,62 @@
       const query = findImageText.value.trim();
       const replacement = replaceImageText.value;
       if (!query) return setStatus('Type the text you want to find first.', true);
-      const compact = value => String(value || '').toLocaleLowerCase().replace(/\s+/g, '');
-      const needle = compact(query);
+      if (!replacement.trim()) return setStatus('Type the replacement text first.', true);
+      function normalizeMapped(value) {
+        const source = String(value || '');
+        let normalized = '';
+        const positions = [];
+        for (let i = 0; i < source.length; i += 1) {
+          const rest = source.slice(i);
+          const currencyWord = rest.match(/^(?:NGN|NAIRA)\b/i);
+          if (source[i] === '₦' || currencyWord) {
+            i += currencyWord ? currencyWord[0].length - 1 : 0;
+            continue;
+          }
+          if (/\s/.test(source[i])) continue;
+          if ((i === 0 || /\s/.test(source[i - 1])) && /^N\s*\d/i.test(source.slice(i))) continue;
+          normalized += source[i].normalize('NFKC').toLocaleLowerCase();
+          positions.push(i);
+        }
+        return { normalized, positions };
+      }
+      const needle = normalizeMapped(query).normalized;
       if (!needle) return setStatus('Type a valid word, amount or phrase to find.', true);
       let matches = 0;
       lines.forEach((line, index) => {
-        const current = lineEdits.has(index) ? lineEdits.get(index) : String(line.text || '');
-        const source = String(current);
-        const positions = [];
-        let normalized = '';
-        for (let i = 0; i < source.length; i += 1) {
-          if (!/\s/.test(source[i])) { normalized += source[i].toLocaleLowerCase(); positions.push(i); }
-        }
-        let from = 0;
-        let found = normalized.indexOf(needle, from);
+        const source = lineEdits.has(index) ? lineEdits.get(index) : String(line.text || '');
+        const mapped = normalizeMapped(source);
+        let found = mapped.normalized.indexOf(needle);
         if (found < 0) return;
-        let updated = source;
         const ranges = [];
         while (found >= 0) {
-          const start = positions[found];
-          const end = positions[found + needle.length - 1] + 1;
-          ranges.push([start, end]);
-          from = found + needle.length;
-          found = normalized.indexOf(needle, from);
+          const startAt = mapped.positions[found];
+          const endAt = mapped.positions[found + needle.length - 1] + 1;
+          ranges.push([startAt, endAt]);
+          found = mapped.normalized.indexOf(needle, found + needle.length);
         }
+        let updated = source;
         for (let r = ranges.length - 1; r >= 0; r -= 1) {
           updated = updated.slice(0, ranges[r][0]) + replacement + updated.slice(ranges[r][1]);
         }
         lineEdits.set(index, updated);
         matches += ranges.length;
       });
-      if (!matches) return setStatus('No matching OCR text was found. Try the exact wording shown in the detected text, or check whether image reading completed.', true);
+      // Fallback for OCR engines that return a token but omit its enclosing line text.
+      if (!matches) {
+        words.forEach((word, index) => {
+          if (!word || !word.bbox || edits.has(index)) return;
+          const source = String(word.text || '');
+          const mapped = normalizeMapped(source);
+          if (mapped.normalized !== needle) return;
+          edits.set(index, replacement);
+          matches += 1;
+        });
+      }
+      if (!matches) {
+        const sample = String(ocrResult.data.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+        return setStatus(sample ? 'No match. OCR read: “' + sample + '”. Try the exact detected characters, or tap the amount directly.' : 'No usable OCR text was returned for this image. Try tapping the text directly.', true);
+      }
       renderWords();
       setStatus('Applied ' + matches + ' replacement(s) on the image preview. Download the edited copy to save it.');
     });
