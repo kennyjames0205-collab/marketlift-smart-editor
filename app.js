@@ -283,7 +283,9 @@
       const context = String(parentLine && parentLine.text || token);
       const hasCurrency = /(?:₦|NGN|NAIRA)/i.test(context);
       const hasAmountLabel = /\b(amount|total|subtotal|grand total|paid|debit|credit)\b/i.test(context);
-      if (!hasCurrency && !hasAmountLabel) return false;
+      const numericDigits = token.replace(/\D/g, '');
+      const looksLikeDateOrTime = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\b20\d{2}\b|\b\d{1,2}:\d{2}\b/i.test(context);
+      if (!hasCurrency && !hasAmountLabel && (looksLikeDateOrTime || numericDigits.length < 3)) return false;
       return x >= box.x0 - 12 && x <= box.x1 + 12 && y >= box.y0 - 16 && y <= box.y1 + 16;
     }).sort((a, b) => {
       const aa = (a.bbox.x1 - a.bbox.x0) * (a.bbox.y1 - a.bbox.y0);
