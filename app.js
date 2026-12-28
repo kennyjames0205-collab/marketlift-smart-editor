@@ -217,7 +217,8 @@
         for (const config of configs) {
           try {
             setStatus(progressLabel + ' — starting text recognition engine…');
-            const workerPromise = ocr.createWorker('eng', 1, config, {
+            const workerOptions = {
+              ...config,
               logger: message => {
                 if (message.status === 'recognizing text' && typeof message.progress === 'number') {
                   setStatus(progressLabel + ' — reading text ' + Math.round(message.progress * 100) + '%');
@@ -225,9 +226,12 @@
                   setStatus(progressLabel + ' — downloading English text data…');
                 } else if (message.status === 'initializing tesseract') {
                   setStatus(progressLabel + ' — starting text reader…');
+                } else if (message.status === 'loading tesseract core') {
+                  setStatus(progressLabel + ' — loading OCR engine…');
                 }
               }
-            });
+            };
+            const workerPromise = ocr.createWorker('eng', 1, workerOptions);
             return await Promise.race([workerPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('OCR engine startup timed out while downloading its recognition files.')), 60000))]);
           } catch (error) {
             lastError = error;
