@@ -459,6 +459,31 @@
     });
     replacePanel.append(replaceHeading, replaceHint, findImageText, replaceImageText, applyReplace);
 
+    // OCR-independent notes stay outside the original image content.
+    let annotationText = '';
+    const annotationPanel = document.createElement('div');
+    annotationPanel.style.cssText = 'display:grid;gap:8px;margin-top:12px;padding:14px;border:1px solid #9aaec4;border-radius:10px;background:#fff;';
+    const annotationTitle = document.createElement('strong');
+    annotationTitle.textContent = 'ADD A CLEAR NOTE OR CORRECTION';
+    const annotationHint = document.createElement('small');
+    annotationHint.textContent = 'Your note is added in a separate section below the image. The original words and figures remain unchanged.';
+    const annotationInput = document.createElement('textarea');
+    annotationInput.rows = 3;
+    annotationInput.maxLength = 500;
+    annotationInput.placeholder = 'Type a note or explain a correction…';
+    annotationInput.setAttribute('aria-label', 'Add a note below the original image');
+    annotationInput.style.cssText = 'width:100%;box-sizing:border-box;min-height:82px;padding:11px;border:1px solid #9aaec4;border-radius:8px;font:inherit;font-size:16px;';
+    const annotationPreview = document.createElement('div');
+    annotationPreview.style.cssText = 'display:none;white-space:pre-wrap;padding:10px;border-left:4px solid #315d8a;background:#eef4fa;color:#172b4d;border-radius:4px;';
+    const saveAnnotation = makeButton('Add note below image', 'secondary-button', () => {
+      annotationText = annotationInput.value.trim();
+      if (!annotationText) return setStatus('Type a note first.', true);
+      annotationPreview.textContent = 'ANNOTATION — NOT PART OF ORIGINAL DOCUMENT\n' + annotationText;
+      annotationPreview.style.display = 'block';
+      setStatus('Note added separately. The original image content has not been changed.');
+    });
+    annotationPanel.append(annotationTitle, annotationHint, annotationInput, saveAnnotation, annotationPreview);
+
     const ocrText = String(ocrResult.data.text || '').toLowerCase();
     const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
     function renderWords() {
@@ -576,7 +601,38 @@
         ctx.textAlign = 'center';
         ctx.fillText('EDITED COPY — NOT ORIGINAL PAYMENT PROOF', canvas.width/2, canvas.height-band/2+6);
       }
-      canvas.toBlob(blob => {
+      let outputCanvas = canvas;
+      if (annotationText) {
+        const footerHeight = 230;
+        outputCanvas = document.createElement('canvas');
+        outputCanvas.width = canvas.width;
+        outputCanvas.height = canvas.height + footerHeight;
+        const outputContext = outputCanvas.getContext('2d');
+        outputContext.fillStyle = '#fff';
+        outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+        outputContext.drawImage(canvas, 0, 0);
+        outputContext.fillStyle = '#eaf0f6';
+        outputContext.fillRect(0, canvas.height, outputCanvas.width, footerHeight);
+        outputContext.fillStyle = '#17324f';
+        outputContext.font = 'bold ' + Math.max(16, Math.round(canvas.width * .022)) + 'px Arial';
+        outputContext.textBaseline = 'top';
+        outputContext.fillText('ANNOTATION — NOT PART OF ORIGINAL DOCUMENT', 18, canvas.height + 16);
+        outputContext.font = Math.max(14, Math.round(canvas.width * .019)) + 'px Arial';
+        const maxLineWidth = outputCanvas.width - 36;
+        const wordsToDraw = annotationText.split(/\s+/);
+        let noteLine = '';
+        let noteY = canvas.height + 52;
+        wordsToDraw.forEach(word => {
+          const candidate = noteLine ? noteLine + ' ' + word : word;
+          if (outputContext.measureText(candidate).width > maxLineWidth && noteLine) {
+            outputContext.fillText(noteLine, 18, noteY);
+            noteLine = word;
+            noteY += 22;
+          } else noteLine = candidate;
+        });
+        if (noteLine && noteY < outputCanvas.height - 8) outputContext.fillText(noteLine, 18, noteY);
+      }
+      outputCanvas.toBlob(blob => {
         if (!blob) return setStatus('Could not create the edited image.', true);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -589,9 +645,9 @@
         setStatus('Edited copy downloaded. The original file was not changed.');
       }, 'image/png');
     });
-    wrap.append(heading, stage, replacePanel, editPanel, download);
+    wrap.append(heading, stage, replacePanel, annotationPanel, editPanel, download);
     preview.replaceChildren(wrap);
-    setStatus('Tap an amount, currency symbol or other detected word. An editor will open below the document.');
+    setStatus('Tap detected text to edit it, or add a separate note below the image.');
   }
 
   function showManualImageEditor(file, note) {
