@@ -120,7 +120,7 @@
         const blob = await Packer.toBlob(documentFile);
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        const base = sourceName.replace(/\\.[^.]+$/, '') || 'document';
+        const base = sourceName.replace(/\.[^.]+$/, '') || 'document';
         link.href = url;
         link.download = base + '-revised.docx';
         document.body.append(link);
@@ -155,7 +155,7 @@
           pdf.text(line, margin, y);
           y += lineHeight;
         });
-        const base = sourceName.replace(/\\.[^.]+$/, '') || 'document';
+        const base = sourceName.replace(/\.[^.]+$/, '') || 'document';
         pdf.save(base + '-revised.pdf');
         setStatus('A new PDF was created from your edited text. Original PDF layout and formatting are not preserved.');
       } catch (error) {
@@ -523,7 +523,7 @@
           output.addPage([canvas.width, canvas.height]);
           output.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, canvas.width, canvas.height);
         }
-        const base = file.name.replace(/\\.[^.]+$/, '') || 'document';
+        const base = file.name.replace(/\.[^.]+$/, '') || 'document';
         output.save(base + '-revised.pdf');
         setStatus('Complete revised PDF downloaded. All pages are included; the original upload remains unchanged.');
       } catch (error) {
@@ -771,7 +771,7 @@
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = (sourceName.replace(/\\.[^.]+$/, '') || 'document') + '-revised.docx';
+        link.download = (sourceName.replace(/\.[^.]+$/, '') || 'document') + '-revised.docx';
         document.body.append(link);
         link.click();
         link.remove();
