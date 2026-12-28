@@ -306,6 +306,15 @@
     })[0] || null;
   }
 
+  function isPaymentProofText(value) {
+    const text = String(value || '').toLowerCase();
+    const explicitProofPhrase = /\b(proof of payment|payment received|payment receipt|transfer receipt|bank transfer|transfer reference|transaction reference)\b/i.test(text);
+    const hasTransactionIdentifier = /\b(transaction|transfer)\s*(no\.?|number|id|reference|ref\.?)\b/i.test(text);
+    const hasPaymentContext = /\b(payment|paid|transfer|opay|paga|bank|successful)\b/i.test(text);
+    const hasPartyDetail = /\b(recipient|sender|beneficiary|account details)\b/i.test(text);
+    return explicitProofPhrase || (hasTransactionIdentifier && hasPaymentContext && hasPartyDetail);
+  }
+
   function showDirectImageEditor(file, ocrResult) {
     const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
     const lines = ocrResult && ocrResult.data && ocrResult.data.lines || [];
@@ -485,7 +494,7 @@
     annotationPanel.append(annotationTitle, annotationHint, annotationInput, saveAnnotation, annotationPreview);
 
     const ocrText = String(ocrResult.data.text || '').toLowerCase();
-    const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
+    const isPaymentProof = isPaymentProofText(ocrText);
     function renderWords() {
       layer.replaceChildren();
       const sx = img.clientWidth / img.naturalWidth;
@@ -792,7 +801,7 @@
       const text = String(ocrResult && ocrResult.data && ocrResult.data.text || '');
       return pages[number - 1] = {
         canvas, words, lines, edits: new Map(), lineEdits: new Map(),
-        isPaymentProof: /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(text)
+        isPaymentProof: isPaymentProofText(text)
       };
     }
 
