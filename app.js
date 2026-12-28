@@ -241,7 +241,22 @@
     }
     setStatus(progressLabel + ' — reading text from image. This can take a little time…');
     const worker = await ocrWorkerPromise;
-    const result = await worker.recognize(source);
+    let result;
+    let recognitionTimer;
+    try {
+      result = await Promise.race([
+        worker.recognize(source),
+        new Promise((_, reject) => { recognitionTimer = setTimeout(() => reject(new Error('Text recognition timed out. The image is safe; the manual editor is available below.')), 90000); })
+      ]);
+    } catch (error) {
+      if (String(error && error.message || '').toLowerCase().includes('timed out')) {
+        ocrWorkerPromise = null;
+        try { await worker.terminate(); } catch (_) {}
+      }
+      throw error;
+    } finally {
+      if (recognitionTimer) clearTimeout(recognitionTimer);
+    }
     return returnLayout ? result : (result.data && result.data.text || '').trim();
   }
 
@@ -287,7 +302,7 @@
     img.alt = 'Document editing preview';
     img.style.cssText = 'display:block;width:100%;height:auto;';
     const layer = document.createElement('div');
-    layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:pan-y;cursor:text;background:transparent;';
+    layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:manipulation;cursor:text;background:transparent;';
     stage.append(img, layer);
     const edits = new Map();
     const lineEdits = new Map();
@@ -321,7 +336,7 @@
       const dy = y < box.y0 ? box.y0-y : (y > box.y1 ? y-box.y1 : 0);
       return Math.hypot(dx,dy);
     }
-    layer.addEventListener('click', event => {
+    layer.addEventListener('pointerup', event => {
       if (!img.naturalWidth || !img.naturalHeight) return;
       const rect = img.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -605,7 +620,7 @@
           mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
           layer.append(mark);
         });
-        layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:pan-y;cursor:text;background:transparent;';
+        layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:manipulation;cursor:text;background:transparent;';
         layer.onclick = event => {
           if (!pageImage.naturalWidth || !pageImage.naturalHeight) return;
           const rect = pageImage.getBoundingClientRect();
