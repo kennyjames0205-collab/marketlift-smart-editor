@@ -248,7 +248,8 @@
 
   function showDirectImageEditor(file, ocrResult) {
     const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
-    if (!words.length || !activeUrl) {
+    const lines = ocrResult && ocrResult.data && ocrResult.data.lines || [];
+    if ((!words.length && !lines.length) || !activeUrl) {
       showManualImageEditor(file, 'Could not detect selectable words. The original image is still available above.');
       return;
     }
@@ -271,19 +272,38 @@
     layer.style.cssText = 'position:absolute;inset:0;';
     stage.append(img, layer);
     const edits = new Map();
+    const lineEdits = new Map();
     const ocrText = String(ocrResult.data.text || '').toLowerCase();
     const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
     function renderWords() {
       layer.replaceChildren();
       const sx = img.clientWidth / img.naturalWidth;
       const sy = img.clientHeight / img.naturalHeight;
+      lines.forEach((line, index) => {
+        if (!line.bbox || !line.text) return;
+        const box = line.bbox;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = lineEdits.get(index) || line.text;
+        button.setAttribute('aria-label', 'Edit complete text line: ' + line.text);
+        button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(18,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(16,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px dashed rgba(40,120,208,.22);background:transparent;color:transparent;font-size:1px;z-index:1;';
+        button.addEventListener('click', () => {
+          const next = prompt('Edit this complete line:', lineEdits.get(index) || line.text);
+          if (next === null) return;
+          if (!next.trim()) return setStatus('Enter the replacement text first.', true);
+          lineEdits.set(index, next.trim());
+          renderWords();
+          setStatus('Line updated. The original upload remains unchanged.');
+        });
+        layer.append(button);
+      });
       words.forEach((word, index) => {
         if (!word.bbox || !word.text) return;
         const box = word.bbox;
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = edits.get(index) || word.text;
-        button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
+        button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;z-index:2;';
         button.addEventListener('click', () => {
           const next = prompt('Edit this word:', edits.get(index) || word.text);
           if (next === null) return;
@@ -306,6 +326,15 @@
       canvas.height = img.naturalHeight;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0);
+      lines.forEach((line, index) => {
+        if (!lineEdits.has(index) || !line.bbox) return;
+        const box = line.bbox;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x0, box.y0, box.x1-box.x0, box.y1-box.y0);
+        ctx.fillStyle = '#111';
+        ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
+        ctx.fillText(lineEdits.get(index), box.x0, box.y1-1);
+      });
       words.forEach((word, index) => {
         if (!edits.has(index) || !word.bbox) return;
         const box = word.bbox;
@@ -437,6 +466,16 @@
       canvas.height = state.canvas.height;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(state.canvas, 0, 0);
+      state.lines.forEach((line, index) => {
+        if (!state.lineEdits.has(index) || !line.bbox) return;
+        const box = line.bbox;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+        ctx.fillStyle = '#111';
+        ctx.font = Math.max(10, box.y1 - box.y0) + 'px Arial';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(state.lineEdits.get(index), box.x0, box.y1 - 1);
+      });
       state.words.forEach((word, index) => {
         if (!state.edits.has(index) || !word.bbox) return;
         const box = word.bbox;
@@ -470,9 +509,10 @@
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       const ocrResult = await recognizeImage(canvas, 'PDF page ' + number + ' of ' + pdfDocument.numPages, true);
       const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
+      const lines = ocrResult && ocrResult.data && ocrResult.data.lines || [];
       const text = String(ocrResult && ocrResult.data && ocrResult.data.text || '');
       return pages[number - 1] = {
-        canvas, words, edits: new Map(),
+        canvas, words, lines, edits: new Map(), lineEdits: new Map(),
         isPaymentProof: /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(text)
       };
     }
@@ -490,13 +530,30 @@
         layer.replaceChildren();
         const sx = pageImage.clientWidth / pageImage.naturalWidth;
         const sy = pageImage.clientHeight / pageImage.naturalHeight;
+        state.lines.forEach((line, index) => {
+          if (!line.bbox || !line.text) return;
+          const box = line.bbox;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = state.lineEdits.get(index) || line.text;
+          button.setAttribute('aria-label', 'Edit complete text line: ' + line.text);
+          button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(18, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(16, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px dashed rgba(40,120,208,.22);background:transparent;color:transparent;font-size:1px;z-index:1;';
+          button.addEventListener('click', () => {
+            const replacement = prompt('Edit this complete line:', state.lineEdits.get(index) || line.text);
+            if (replacement === null) return;
+            if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
+            state.lineEdits.set(index, replacement.trim());
+            showPage(number);
+          });
+          layer.append(button);
+        });
         state.words.forEach((word, index) => {
           if (!word.bbox || !word.text) return;
           const box = word.bbox;
           const button = document.createElement('button');
           button.type = 'button';
           button.textContent = state.edits.get(index) || word.text;
-          button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(12, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(12, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
+          button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(12, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(12, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;z-index:2;';
           button.addEventListener('click', () => {
             const replacement = prompt('Edit this word:', state.edits.get(index) || word.text);
             if (replacement === null) return;
