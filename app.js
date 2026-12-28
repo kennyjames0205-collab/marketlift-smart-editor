@@ -378,6 +378,62 @@
       if (event.key === 'Enter') { event.preventDefault(); saveEdit.click(); }
       if (event.key === 'Escape') cancelEdit.click();
     });
+    const replacePanel = document.createElement('div');
+    replacePanel.style.cssText = 'display:grid;gap:9px;margin-top:12px;padding:14px;border:1px solid #9aaec4;border-radius:10px;background:#fff;';
+    const replaceHeading = document.createElement('strong');
+    replaceHeading.textContent = 'FIND AND REPLACE TEXT ON THIS IMAGE';
+    const replaceHint = document.createElement('small');
+    replaceHint.textContent = 'Type the text as it appears, then type what should replace it. Spacing differences are ignored, so ₦500 can match ₦ 500.';
+    const findImageText = document.createElement('input');
+    findImageText.type = 'text';
+    findImageText.placeholder = 'Find text (example: ₦500)';
+    findImageText.setAttribute('aria-label', 'Text to find on image');
+    findImageText.style.cssText = 'width:100%;box-sizing:border-box;min-height:46px;padding:11px;border:1px solid #9aaec4;border-radius:8px;font-size:16px;';
+    const replaceImageText = document.createElement('input');
+    replaceImageText.type = 'text';
+    replaceImageText.placeholder = 'Replace with (example: ₦800)';
+    replaceImageText.setAttribute('aria-label', 'Replacement text for image');
+    replaceImageText.style.cssText = findImageText.style.cssText;
+    const applyReplace = makeButton('Apply replacement', 'primary-button', () => {
+      const query = findImageText.value.trim();
+      const replacement = replaceImageText.value;
+      if (!query) return setStatus('Type the text you want to find first.', true);
+      const compact = value => String(value || '').toLocaleLowerCase().replace(/\s+/g, '');
+      const needle = compact(query);
+      if (!needle) return setStatus('Type a valid word, amount or phrase to find.', true);
+      let matches = 0;
+      lines.forEach((line, index) => {
+        const current = lineEdits.has(index) ? lineEdits.get(index) : String(line.text || '');
+        const source = String(current);
+        const positions = [];
+        let normalized = '';
+        for (let i = 0; i < source.length; i += 1) {
+          if (!/\s/.test(source[i])) { normalized += source[i].toLocaleLowerCase(); positions.push(i); }
+        }
+        let from = 0;
+        let found = normalized.indexOf(needle, from);
+        if (found < 0) return;
+        let updated = source;
+        const ranges = [];
+        while (found >= 0) {
+          const start = positions[found];
+          const end = positions[found + needle.length - 1] + 1;
+          ranges.push([start, end]);
+          from = found + needle.length;
+          found = normalized.indexOf(needle, from);
+        }
+        for (let r = ranges.length - 1; r >= 0; r -= 1) {
+          updated = updated.slice(0, ranges[r][0]) + replacement + updated.slice(ranges[r][1]);
+        }
+        lineEdits.set(index, updated);
+        matches += ranges.length;
+      });
+      if (!matches) return setStatus('No matching OCR text was found. Try the exact wording shown in the detected text, or check whether image reading completed.', true);
+      renderWords();
+      setStatus('Applied ' + matches + ' replacement(s) on the image preview. Download the edited copy to save it.');
+    });
+    replacePanel.append(replaceHeading, replaceHint, findImageText, replaceImageText, applyReplace);
+
     const ocrText = String(ocrResult.data.text || '').toLowerCase();
     const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
     function renderWords() {
@@ -508,7 +564,7 @@
         setStatus('Edited copy downloaded. The original file was not changed.');
       }, 'image/png');
     });
-    wrap.append(heading, stage, editPanel, download);
+    wrap.append(heading, stage, replacePanel, editPanel, download);
     preview.replaceChildren(wrap);
     setStatus('Tap an amount, currency symbol or other detected word. An editor will open below the document.');
   }
