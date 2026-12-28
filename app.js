@@ -271,6 +271,27 @@
     return /^(?:₦\s*)?[\d,]+(?:\.\d{1,2})?(?:\s*₦)?$/i.test(text) || /^N\s*[\d,]+(?:\.\d{1,2})?$/i.test(text);
   }
 
+  function findAmountWord(words, lines, x, y) {
+    return (words || []).filter(word => {
+      if (!word || !word.bbox) return false;
+      const token = String(word.text || '').trim();
+      if (!/^(?:₦|NGN|N)?[\d,]+(?:\.\d{1,2})?(?:₦)?$/i.test(token)) return false;
+      const box = word.bbox;
+      const centerX = (box.x0 + box.x1) / 2;
+      const centerY = (box.y0 + box.y1) / 2;
+      const parentLine = (lines || []).find(line => line && line.bbox && centerX >= line.bbox.x0 - 4 && centerX <= line.bbox.x1 + 4 && centerY >= line.bbox.y0 - 4 && centerY <= line.bbox.y1 + 4);
+      const context = String(parentLine && parentLine.text || token);
+      const hasCurrency = /(?:₦|NGN|NAIRA)/i.test(context);
+      const hasAmountLabel = /\b(amount|total|subtotal|grand total|paid|debit|credit)\b/i.test(context);
+      if (!hasCurrency && !hasAmountLabel) return false;
+      return x >= box.x0 - 12 && x <= box.x1 + 12 && y >= box.y0 - 16 && y <= box.y1 + 16;
+    }).sort((a, b) => {
+      const aa = (a.bbox.x1 - a.bbox.x0) * (a.bbox.y1 - a.bbox.y0);
+      const ba = (b.bbox.x1 - b.bbox.x0) * (b.bbox.y1 - b.bbox.y0);
+      return aa - ba;
+    })[0] || null;
+  }
+
   function findAmountLine(lines, x, y) {
     return (lines || []).filter(line => {
       if (!line || !line.bbox || !isAmountLineText(line.text)) return false;
@@ -346,6 +367,17 @@
       if (!rect.width || !rect.height) return;
       const x = (event.clientX-rect.left) * img.naturalWidth/rect.width;
       const y = (event.clientY-rect.top) * img.naturalHeight/rect.height;
+      const amountWord = findAmountWord(words, lines, x, y);
+      if (amountWord) {
+        const index = words.indexOf(amountWord);
+        const next = prompt('Edit this amount:', edits.get(index) || amountWord.text);
+        if (next === null) return;
+        if (!next.trim()) return setStatus('Enter the replacement amount first.', true);
+        edits.set(index, next.trim());
+        renderWords();
+        setStatus('Amount updated in the preview. The original upload remains unchanged.');
+        return;
+      }
       const amountLine = findAmountLine(lines, x, y);
       if (amountLine) {
         const index = lines.indexOf(amountLine);
