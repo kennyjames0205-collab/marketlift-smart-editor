@@ -250,7 +250,7 @@
     const text = String(value || '').trim();
     if (!text) return false;
     if (/(?:₦|NGN|NAIRA)/i.test(text)) return true;
-    return /^[₦\s]*[\d,]+(?:\.\d{1,2})?[\s₦]*$/i.test(text);
+    return /^(?:₦\s*)?[\d,]+(?:\.\d{1,2})?(?:\s*₦)?$/i.test(text) || /^N\s*[\d,]+(?:\.\d{1,2})?$/i.test(text);
   }
 
   function findAmountLine(lines, x, y) {
