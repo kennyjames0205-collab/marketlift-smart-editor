@@ -269,7 +269,7 @@
     img.alt = 'Document editing preview';
     img.style.cssText = 'display:block;width:100%;height:auto;';
     const layer = document.createElement('div');
-    layer.style.cssText = 'position:absolute;inset:0;';
+    layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:pan-y;cursor:text;background:transparent;';
     stage.append(img, layer);
     const edits = new Map();
     const lineEdits = new Map();
@@ -279,49 +279,68 @@
       layer.replaceChildren();
       const sx = img.clientWidth / img.naturalWidth;
       const sy = img.clientHeight / img.naturalHeight;
-      lines.forEach((line, index) => {
-        if (!line.bbox || !line.text) return;
+      lineEdits.forEach((value, index) => {
+        const line = lines[index];
+        if (!line || !line.bbox) return;
         const box = line.bbox;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = lineEdits.get(index) || line.text;
-        button.setAttribute('aria-label', 'Edit complete text line: ' + line.text);
-        const left = Math.max(0, box.x0*sx - 10);
-        const top = Math.max(0, box.y0*sy - 12);
-        const width = Math.min(img.clientWidth - left, Math.max(44, (box.x1-box.x0)*sx + 20));
-        const height = Math.min(img.clientHeight - top, Math.max(40, (box.y1-box.y0)*sy + 24));
-        button.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px;padding:0;border:1px dashed rgba(40,120,208,.12);background:rgba(40,120,208,.025);color:transparent;font-size:1px;z-index:3;touch-action:manipulation;';
-        button.addEventListener('click', () => {
-          const next = prompt('Edit this complete line:', lineEdits.get(index) || line.text);
-          if (next === null) return;
-          if (!next.trim()) return setStatus('Enter the replacement text first.', true);
-          lineEdits.set(index, next.trim());
-          renderWords();
-          setStatus('Line updated. The original upload remains unchanged.');
-        });
-        layer.append(button);
+        const mark = document.createElement('div');
+        mark.textContent = value;
+        mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(24,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(18,(box.y1-box.y0)*sy) + 'px;padding:1px 3px;background:rgba(255,255,255,.96);color:#111;font-size:' + Math.max(10,(box.y1-box.y0)*sy*.85) + 'px;line-height:1.15;text-align:left;pointer-events:none;z-index:2;';
+        layer.append(mark);
       });
-      words.forEach((word, index) => {
-        if (!word.bbox || !word.text) return;
+      edits.forEach((value, index) => {
+        const word = words[index];
+        if (!word || !word.bbox) return;
         const box = word.bbox;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = edits.get(index) || word.text;
-        button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;z-index:2;';
-        button.addEventListener('click', () => {
-          const next = prompt('Edit this word:', edits.get(index) || word.text);
-          if (next === null) return;
-          if (!next.trim()) {
-            setStatus('Enter the replacement text first.', true);
-            return;
-          }
-          edits.set(index, next.trim());
-          renderWords();
-          setStatus('Preview updated. Your original upload remains unchanged.');
-        });
-        layer.append(button);
+        const mark = document.createElement('div');
+        mark.textContent = value;
+        mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
+        layer.append(mark);
       });
     }
+    function boxDistance(box, x, y) {
+      const dx = x < box.x0 ? box.x0-x : (x > box.x1 ? x-box.x1 : 0);
+      const dy = y < box.y0 ? box.y0-y : (y > box.y1 ? y-box.y1 : 0);
+      return Math.hypot(dx,dy);
+    }
+    layer.addEventListener('click', event => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const rect = img.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = (event.clientX-rect.left) * img.naturalWidth/rect.width;
+      const y = (event.clientY-rect.top) * img.naturalHeight/rect.height;
+      const containingWords = words.filter(item => item.bbox && x >= item.bbox.x0-3 && x <= item.bbox.x1+3 && y >= item.bbox.y0-5 && y <= item.bbox.y1+5);
+      const word = containingWords.sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
+      if (word) {
+        const index = words.indexOf(word);
+        const next = prompt('Edit this word:', edits.get(index) || word.text);
+        if (next === null) return;
+        if (!next.trim()) return setStatus('Enter the replacement text first.', true);
+        edits.set(index, next.trim());
+        renderWords();
+        setStatus('Word updated in the preview. The original upload remains unchanged.');
+        return;
+      }
+      const containingLines = lines.filter(item => item.bbox && x >= item.bbox.x0-8 && x <= item.bbox.x1+8 && y >= item.bbox.y0-12 && y <= item.bbox.y1+12);
+      let line = containingLines[0];
+      if (!line) {
+        let best = Infinity;
+        lines.forEach(item => {
+          if (!item.bbox) return;
+          const distance = boxDistance(item.bbox,x,y);
+          if (distance < best) { best = distance; line = item; }
+        });
+        if (best > Math.max(70,img.naturalWidth*.06)) line = null;
+      }
+      if (!line) return setStatus('No detected text close to that spot. Try tapping directly on the text.', true);
+      const index = lines.indexOf(line);
+      const next = prompt('Edit this complete line:', lineEdits.get(index) || line.text);
+      if (next === null) return;
+      if (!next.trim()) return setStatus('Enter the replacement text first.', true);
+      lineEdits.set(index,next.trim());
+      renderWords();
+      setStatus('Complete line updated in the preview. The original upload remains unchanged.');
+    });
     img.addEventListener('load', renderWords);
     if (img.complete && img.naturalWidth) renderWords();
     const download = makeButton('Download edited copy', 'primary-button', () => {
@@ -534,44 +553,65 @@
         layer.replaceChildren();
         const sx = pageImage.clientWidth / pageImage.naturalWidth;
         const sy = pageImage.clientHeight / pageImage.naturalHeight;
-        state.lines.forEach((line, index) => {
-          if (!line.bbox || !line.text) return;
+        function distanceToBox(box, x, y) {
+          const dx = x < box.x0 ? box.x0-x : (x > box.x1 ? x-box.x1 : 0);
+          const dy = y < box.y0 ? box.y0-y : (y > box.y1 ? y-box.y1 : 0);
+          return Math.hypot(dx,dy);
+        }
+        state.lineEdits.forEach((value, index) => {
+          const line = state.lines[index];
+          if (!line || !line.bbox) return;
           const box = line.bbox;
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.textContent = state.lineEdits.get(index) || line.text;
-          button.setAttribute('aria-label', 'Edit complete text line: ' + line.text);
-          const left = Math.max(0, box.x0 * sx - 10);
-          const top = Math.max(0, box.y0 * sy - 12);
-          const width = Math.min(pageImage.clientWidth - left, Math.max(44, (box.x1 - box.x0) * sx + 20));
-          const height = Math.min(pageImage.clientHeight - top, Math.max(40, (box.y1 - box.y0) * sy + 24));
-          button.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px;padding:0;border:1px dashed rgba(40,120,208,.12);background:rgba(40,120,208,.025);color:transparent;font-size:1px;z-index:3;touch-action:manipulation;';
-          button.addEventListener('click', () => {
-            const replacement = prompt('Edit this complete line:', state.lineEdits.get(index) || line.text);
-            if (replacement === null) return;
-            if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
-            state.lineEdits.set(index, replacement.trim());
-            showPage(number);
-          });
-          layer.append(button);
+          const mark = document.createElement('div');
+          mark.textContent = value;
+          mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(24,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(18,(box.y1-box.y0)*sy) + 'px;padding:1px 3px;background:rgba(255,255,255,.96);color:#111;font-size:' + Math.max(10,(box.y1-box.y0)*sy*.85) + 'px;line-height:1.15;pointer-events:none;z-index:2;';
+          layer.append(mark);
         });
-        state.words.forEach((word, index) => {
-          if (!word.bbox || !word.text) return;
+        state.edits.forEach((value, index) => {
+          const word = state.words[index];
+          if (!word || !word.bbox) return;
           const box = word.bbox;
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.textContent = state.edits.get(index) || word.text;
-          button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(12, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(12, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;z-index:2;';
-          button.addEventListener('click', () => {
+          const mark = document.createElement('div');
+          mark.textContent = value;
+          mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
+          layer.append(mark);
+        });
+        layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:pan-y;cursor:text;background:transparent;';
+        layer.onclick = event => {
+          if (!pageImage.naturalWidth || !pageImage.naturalHeight) return;
+          const rect = pageImage.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const x = (event.clientX-rect.left)*pageImage.naturalWidth/rect.width;
+          const y = (event.clientY-rect.top)*pageImage.naturalHeight/rect.height;
+          const word = state.words.filter(item => item.bbox && x >= item.bbox.x0-3 && x <= item.bbox.x1+3 && y >= item.bbox.y0-5 && y <= item.bbox.y1+5).sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
+          if (word) {
+            const index = state.words.indexOf(word);
             const replacement = prompt('Edit this word:', state.edits.get(index) || word.text);
             if (replacement === null) return;
             if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
-            state.edits.set(index, replacement.trim());
-            button.textContent = replacement.trim();
-            setStatus('Page ' + number + ' updated. Your edit is saved in this editing session.');
-          });
-          layer.append(button);
-        });
+            state.edits.set(index,replacement.trim());
+            showPage(number);
+            return;
+          }
+          const inside = state.lines.filter(item => item.bbox && x >= item.bbox.x0-8 && x <= item.bbox.x1+8 && y >= item.bbox.y0-12 && y <= item.bbox.y1+12);
+          let line = inside[0];
+          if (!line) {
+            let best = Infinity;
+            state.lines.forEach(item => {
+              if (!item.bbox) return;
+              const d = distanceToBox(item.bbox,x,y);
+              if (d < best) { best=d; line=item; }
+            });
+            if (best > Math.max(70,pageImage.naturalWidth*.06)) line = null;
+          }
+          if (!line) return setStatus('No detected text close to that spot. Try tapping directly on the text.', true);
+          const index = state.lines.indexOf(line);
+          const replacement = prompt('Edit this complete line:', state.lineEdits.get(index) || line.text);
+          if (replacement === null) return;
+          if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
+          state.lineEdits.set(index,replacement.trim());
+          showPage(number);
+        };
         previous.disabled = number === 1;
         next.disabled = number === pdfDocument.numPages;
         pageLabel.textContent = 'Page ' + number + ' of ' + pdfDocument.numPages;
