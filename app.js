@@ -286,7 +286,11 @@
         button.type = 'button';
         button.textContent = lineEdits.get(index) || line.text;
         button.setAttribute('aria-label', 'Edit complete text line: ' + line.text);
-        button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(18,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(16,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px dashed rgba(40,120,208,.22);background:transparent;color:transparent;font-size:1px;z-index:1;';
+        const left = Math.max(0, box.x0*sx - 10);
+        const top = Math.max(0, box.y0*sy - 12);
+        const width = Math.min(img.clientWidth - left, Math.max(44, (box.x1-box.x0)*sx + 20));
+        const height = Math.min(img.clientHeight - top, Math.max(40, (box.y1-box.y0)*sy + 24));
+        button.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px;padding:0;border:1px dashed rgba(40,120,208,.12);background:rgba(40,120,208,.025);color:transparent;font-size:1px;z-index:3;touch-action:manipulation;';
         button.addEventListener('click', () => {
           const next = prompt('Edit this complete line:', lineEdits.get(index) || line.text);
           if (next === null) return;
@@ -344,7 +348,7 @@
         ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
         ctx.fillText(edits.get(index), box.x0, box.y1-1);
       });
-      if (isPaymentProof && edits.size) {
+      if (isPaymentProof && (edits.size || lineEdits.size)) {
         const band = Math.max(40, Math.round(canvas.width*0.06));
         ctx.fillStyle = 'rgba(145,20,20,.94)';
         ctx.fillRect(0, canvas.height-band, canvas.width, band);
@@ -486,7 +490,7 @@
         ctx.textBaseline = 'alphabetic';
         ctx.fillText(state.edits.get(index), box.x0, box.y1 - 1);
       });
-      if (state.isPaymentProof && state.edits.size) {
+      if (state.isPaymentProof && (state.edits.size || state.lineEdits.size)) {
         const band = Math.max(40, Math.round(canvas.width * 0.06));
         ctx.fillStyle = 'rgba(145,20,20,.94)';
         ctx.fillRect(0, canvas.height - band, canvas.width, band);
@@ -537,7 +541,11 @@
           button.type = 'button';
           button.textContent = state.lineEdits.get(index) || line.text;
           button.setAttribute('aria-label', 'Edit complete text line: ' + line.text);
-          button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(18, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(16, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px dashed rgba(40,120,208,.22);background:transparent;color:transparent;font-size:1px;z-index:1;';
+          const left = Math.max(0, box.x0 * sx - 10);
+          const top = Math.max(0, box.y0 * sy - 12);
+          const width = Math.min(pageImage.clientWidth - left, Math.max(44, (box.x1 - box.x0) * sx + 20));
+          const height = Math.min(pageImage.clientHeight - top, Math.max(40, (box.y1 - box.y0) * sy + 24));
+          button.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px;padding:0;border:1px dashed rgba(40,120,208,.12);background:rgba(40,120,208,.025);color:transparent;font-size:1px;z-index:3;touch-action:manipulation;';
           button.addEventListener('click', () => {
             const replacement = prompt('Edit this complete line:', state.lineEdits.get(index) || line.text);
             if (replacement === null) return;
