@@ -662,7 +662,8 @@
       } catch (error) {
         console.error('MarketLift image OCR failed:', error);
         showManualImageEditor(file, 'Automatic reading did not work. Type or paste the receipt text into the editable box below. The original picture is still shown for reference.');
-        setStatus('Automatic reading failed: ' + (error && error.message ? error.message.slice(0, 180) : 'OCR could not start') + '. The image is still available.', true);
+        const detail = error && error.message ? error.message : (typeof error === 'string' ? error : (error ? JSON.stringify(error) : 'Unknown worker startup error'));
+        setStatus('Automatic reading failed: ' + String(detail).slice(0, 260) + '. The image is still available.', true);
       }
       return;
     }
