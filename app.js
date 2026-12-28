@@ -204,12 +204,12 @@
           {
             workerPath: new URL('./vendor/tesseract-worker.min.js', window.location.href).href,
             workerBlobURL: false,
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0',
+            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0'
           },
           {
             workerPath: 'https://unpkg.com/tesseract.js@5.0.0/dist/worker.min.js',
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0',
+            corePath: 'https://unpkg.com/tesseract.js-core@5.0.0',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0'
           }
         ];
