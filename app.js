@@ -318,6 +318,7 @@
   function showDirectImageEditor(file, ocrResult) {
     const words = ocrResult && ocrResult.data && ocrResult.data.words || [];
     const lines = ocrResult && ocrResult.data && ocrResult.data.lines || [];
+    const symbols = ocrResult && ocrResult.data && ocrResult.data.symbols || [];
     if ((!words.length && !lines.length) || !activeUrl) {
       showManualImageEditor(file, 'Could not detect selectable words. The original image is still available above.');
       return;
@@ -327,7 +328,7 @@
     const heading = document.createElement('div');
     heading.className = 'editor-heading';
     const strong = document.createElement('strong');
-    strong.textContent = 'TAP WORDS ON THE DOCUMENT TO EDIT';
+    strong.textContent = 'TAP TEXT OR INDIVIDUAL CHARACTERS TO EDIT';
     const hint = document.createElement('small');
     hint.textContent = 'Tap any detected word, including dates, times and amounts. Changes to payment records are visibly marked EDITED COPY when exported; the original stays unchanged.';
     heading.append(strong, hint);
@@ -341,6 +342,7 @@
     layer.style.cssText = 'position:absolute;inset:0;z-index:5;touch-action:manipulation;cursor:text;background:transparent;';
     stage.append(img, layer);
     const edits = new Map();
+    const symbolEdits = new Map();
     const lineEdits = new Map();
     const editPanel = document.createElement('div');
     editPanel.className = 'inline-edit-panel';
@@ -517,6 +519,15 @@
         mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:1px 2px;background:rgba(255,255,255,.98);color:#111;font-size:11px;line-height:1.1;pointer-events:none;z-index:3;';
         layer.append(mark);
       });
+      symbolEdits.forEach((value, index) => {
+        const symbol = symbols[index];
+        if (!symbol || !symbol.bbox) return;
+        const box = symbol.bbox;
+        const mark = document.createElement('div');
+        mark.textContent = value;
+        mark.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;min-width:' + Math.max(8,(box.x1-box.x0)*sx) + 'px;min-height:' + Math.max(10,(box.y1-box.y0)*sy) + 'px;background:#fff;color:#111;font-size:' + Math.max(9,(box.y1-box.y0)*sy) + 'px;line-height:1;pointer-events:none;z-index:4;';
+        layer.append(mark);
+      });
     }
     function boxDistance(box, x, y) {
       const dx = x < box.x0 ? box.x0-x : (x > box.x1 ? x-box.x1 : 0);
@@ -529,6 +540,14 @@
       if (!rect.width || !rect.height) return;
       const x = (event.clientX - rect.left) * img.naturalWidth / rect.width;
       const y = (event.clientY - rect.top) * img.naturalHeight / rect.height;
+      if (!isPaymentProof) {
+        const symbol = symbols.filter(item => item && item.bbox && x >= item.bbox.x0 - 3 && x <= item.bbox.x1 + 3 && y >= item.bbox.y0 - 5 && y <= item.bbox.y1 + 5).sort((a,b) => ((a.bbox.x1-a.bbox.x0)*(a.bbox.y1-a.bbox.y0))-((b.bbox.x1-b.bbox.x0)*(b.bbox.y1-b.bbox.y0)))[0];
+        if (symbol) {
+          const index = symbols.indexOf(symbol);
+          openInlineEditor('Edit this character or symbol', symbolEdits.get(index) || symbol.text, value => { symbolEdits.set(index, value); renderWords(); });
+          return;
+        }
+      }
       const amountWord = findAmountWord(words, lines, x, y);
       if (amountWord) {
         const index = words.indexOf(amountWord);
@@ -600,6 +619,16 @@
         ctx.fillStyle = '#111';
         ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
         ctx.fillText(edits.get(index), box.x0, box.y1-1);
+      });
+      symbols.forEach((symbol, index) => {
+        if (!symbolEdits.has(index) || !symbol.bbox) return;
+        const box = symbol.bbox;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x0, box.y0, Math.max(1,box.x1-box.x0), Math.max(1,box.y1-box.y0));
+        ctx.fillStyle = '#111';
+        ctx.font = Math.max(10, box.y1-box.y0) + 'px Arial';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(symbolEdits.get(index), box.x0, box.y1-1);
       });
       if (isPaymentProof && (edits.size || lineEdits.size)) {
         const band = Math.max(40, Math.round(canvas.width*0.06));
