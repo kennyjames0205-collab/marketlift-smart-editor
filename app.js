@@ -888,10 +888,28 @@
     }
   }
 
-  input.addEventListener('change', () => {
+  const chooseFileButton = document.getElementById('choose-file-button');
+  let fileSelectionBusy = false;
+  chooseFileButton.addEventListener('click', () => {
+    if (fileSelectionBusy) return;
+    setStatus('Choose a document from your phone.');
+    input.click();
+  });
+  input.addEventListener('change', async () => {
     const selectedFile = input.files && input.files[0];
-    if (selectedFile) showFile(selectedFile);
-    input.value = '';
+    if (!selectedFile || fileSelectionBusy) return;
+    fileSelectionBusy = true;
+    input.disabled = true;
+    chooseFileButton.disabled = true;
+    setStatus('Document selected: ' + selectedFile.name + '. Opening it now…');
+    try { await showFile(selectedFile); }
+    catch (error) { setStatus('The selected document could not be opened: ' + (error.message || 'please choose it again.'), true); }
+    finally {
+      input.value = '';
+      input.disabled = false;
+      chooseFileButton.disabled = false;
+      fileSelectionBusy = false;
+    }
   });
   removeButton.addEventListener('click', () => {
     clearPreview();
