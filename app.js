@@ -259,7 +259,7 @@
     const strong = document.createElement('strong');
     strong.textContent = 'TAP WORDS ON THE DOCUMENT TO EDIT';
     const hint = document.createElement('small');
-    hint.textContent = 'Tap any detected word to edit it, including names, dates and numbers. Your original file stays unchanged.';
+    hint.textContent = 'Tap any detected word, including dates, times and amounts. Changes to payment records are visibly marked EDITED COPY when exported; the original stays unchanged.';
     heading.append(strong, hint);
     const stage = document.createElement('div');
     stage.style.cssText = 'position:relative;width:100%;overflow:hidden;border:1px solid #ccd5e2;border-radius:10px;background:#eef2f7;';
@@ -273,7 +273,6 @@
     const edits = new Map();
     const ocrText = String(ocrResult.data.text || '').toLowerCase();
     const isPaymentProof = /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(ocrText);
-    const protectedField = /[0-9₦$€£%]|\b(total|amount|paid|payment|balance|transaction|date|reference|ref)\b/i;
     function renderWords() {
       layer.replaceChildren();
       const sx = img.clientWidth / img.naturalWidth;
@@ -286,10 +285,6 @@
         button.textContent = edits.get(index) || word.text;
         button.style.cssText = 'position:absolute;left:' + (box.x0*sx) + 'px;top:' + (box.y0*sy) + 'px;width:' + Math.max(12,(box.x1-box.x0)*sx) + 'px;height:' + Math.max(12,(box.y1-box.y0)*sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
         button.addEventListener('click', () => {
-          if (isPaymentProof && protectedField.test(word.text)) {
-            setStatus('Transaction values on payment-proof documents cannot be altered to misrepresent a payment.', true);
-            return;
-          }
           const next = prompt('Edit this word:', edits.get(index) || word.text);
           if (next === null) return;
           if (!next.trim()) {
@@ -327,7 +322,7 @@
         ctx.fillStyle = '#fff';
         ctx.font = 'bold ' + Math.max(14, Math.round(band*.32)) + 'px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('EDITED COPY', canvas.width/2, canvas.height-band/2+6);
+        ctx.fillText('EDITED COPY — NOT ORIGINAL PAYMENT PROOF', canvas.width/2, canvas.height-band/2+6);
       }
       canvas.toBlob(blob => {
         if (!blob) return setStatus('Could not create the edited image.', true);
@@ -397,7 +392,7 @@
     const headingStrong = document.createElement('strong');
     headingStrong.textContent = 'EDIT THE PDF DIRECTLY';
     const headingHint = document.createElement('small');
-    headingHint.textContent = 'Tap a word on the page to change it. Your edits stay with their pages as you move through the document.';
+     headingHint.textContent = 'Tap any word, including dates, times and amounts. Edited payment records are labelled EDITED COPY on export; the original stays unchanged.';
     heading.append(headingStrong, headingHint);
     stage = document.createElement('div');
     stage.style.cssText = 'position:relative;width:100%;overflow:hidden;border:1px solid #ccd5e2;border-radius:10px;background:#eef2f7;';
@@ -459,7 +454,7 @@
         ctx.fillStyle = '#fff';
         ctx.font = 'bold ' + Math.max(14, Math.round(band * .32)) + 'px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('EDITED COPY', canvas.width / 2, canvas.height - band / 2 + 6);
+        ctx.fillText('EDITED COPY — NOT ORIGINAL PAYMENT PROOF', canvas.width / 2, canvas.height - band / 2 + 6);
       }
       return canvas;
     }
@@ -478,7 +473,7 @@
       const text = String(ocrResult && ocrResult.data && ocrResult.data.text || '');
       return pages[number - 1] = {
         canvas, words, edits: new Map(),
-        isPaymentProof: /\\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\\b/i.test(text)
+        isPaymentProof: /\b(receipt|proof of payment|payment received|transaction reference|transfer reference|bank transfer)\b/i.test(text)
       };
     }
 
@@ -495,7 +490,6 @@
         layer.replaceChildren();
         const sx = pageImage.clientWidth / pageImage.naturalWidth;
         const sy = pageImage.clientHeight / pageImage.naturalHeight;
-        const protectedField = /[0-9₦$€£%]|\\b(total|amount|paid|payment|balance|transaction|date|reference|ref)\\b/i;
         state.words.forEach((word, index) => {
           if (!word.bbox || !word.text) return;
           const box = word.bbox;
@@ -504,10 +498,6 @@
           button.textContent = state.edits.get(index) || word.text;
           button.style.cssText = 'position:absolute;left:' + (box.x0 * sx) + 'px;top:' + (box.y0 * sy) + 'px;width:' + Math.max(12, (box.x1 - box.x0) * sx) + 'px;height:' + Math.max(12, (box.y1 - box.y0) * sy) + 'px;padding:0;border:1px solid #2878d0;background:rgba(210,232,255,.82);color:#10243b;font-size:11px;line-height:1;overflow:hidden;';
           button.addEventListener('click', () => {
-            if (state.isPaymentProof && protectedField.test(word.text)) {
-              setStatus('Transaction values on payment-proof documents cannot be altered to misrepresent a payment.', true);
-              return;
-            }
             const replacement = prompt('Edit this word:', state.edits.get(index) || word.text);
             if (replacement === null) return;
             if (!replacement.trim()) return setStatus('Enter the replacement text first.', true);
